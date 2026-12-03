@@ -1,0 +1,16 @@
+
+# Environment variables
+**/.env
+**/.env.*
+!**/.env.example
+
+# Maven
+**/target/
+
+# IntelliJ
+**/.idea/
+*.iml
+
+# Operating System
+.DS_Store
+Thumbs.db
