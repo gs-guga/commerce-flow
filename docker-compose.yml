@@ -1,0 +1,36 @@
+
+services:
+  postgres:
+    image: postgres:17
+    container_name: commerce-catalog-db-compose
+    env_file:
+      - ./catalog-service/.env
+    ports:
+      - "5434:5432"
+    volumes:
+      - catalog_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U commerce_user -d commerce_catalog"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  catalog-service:
+    build:
+      context: ./catalog-service
+      dockerfile: Dockerfile
+    container_name: commerce-catalog-service
+    env_file:
+      - ./catalog-service/.env
+    ports:
+      - "8081:8081"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/commerce_catalog
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  catalog_data:
+
+  

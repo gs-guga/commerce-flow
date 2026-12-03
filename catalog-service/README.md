@@ -227,3 +227,35 @@ Current implementation includes complete CRUD operations, database persistence, 
 ---
 
 Part of the **CommerceFlow** microservices e-commerce platform.
+
+## Execução com Docker Compose
+
+O projeto também pode ser executado utilizando Docker Compose, que inicializa o Catalog Service e seu banco de dados PostgreSQL.
+
+Na raiz do repositório, execute:
+
+```bash
+docker compose up --build -d
+```
+
+Para verificar os containers:
+
+```bash
+docker compose ps
+```
+
+### Serviços disponíveis
+
+- Catalog Service: `http://localhost:8081`
+- API Gateway: `http://localhost:8080`
+- PostgreSQL: porta `5434` no host
+
+O PostgreSQL utiliza um volume persistente para preservar os dados entre reinicializações dos containers.
+
+Para interromper os serviços:
+
+```bash
+docker compose down
+```
+
+**Observação:** o arquivo `.env` contém configurações locais e não deve ser versionado. Utilize `.env.example` como referência para configurar o ambiente.
