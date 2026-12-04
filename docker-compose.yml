@@ -30,7 +30,23 @@ services:
       postgres:
         condition: service_healthy
 
+  identity-postgres:
+    image: postgres:17
+    container_name: commerce-identity-db
+    env_file:
+      - ./identity-service/.env
+    ports:
+      - "5435:5432"
+    volumes:
+      - identity_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U identity_user -d commerce_identity"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
 volumes:
   catalog_data:
+  identity_data:
 
   
