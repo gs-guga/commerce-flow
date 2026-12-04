@@ -11,5 +11,6 @@ public record UserResponse(
         boolean active,
         LocalDateTime createdAt,
         LocalDateTime updatedAt
-) {}
+) {
+}
 

@@ -36,19 +36,23 @@ public class UserService {
     public UserResponse create(CreateUserRequest request) {
 
         if (userRepository.existsByEmail(request.email())) {
-            throw new EmailAlreadyInUseException(
-                    "Email already registered"
-            );
+            throw new EmailAlreadyInUseException("Email already registered");
         }
 
         User user = new User();
+
         user.setName(request.name());
         user.setEmail(request.email());
+
+        // Codifica a senha antes de persistir.
         user.setPassword(passwordEncoder.encode(request.password()));
+
         user.setRole("CUSTOMER");
         user.setActive(true);
 
-        return toResponse(userRepository.save(user));
+        User savedUser = userRepository.save(user);
+
+        return toResponse(savedUser);
     }
 
     @Transactional(readOnly = true)
