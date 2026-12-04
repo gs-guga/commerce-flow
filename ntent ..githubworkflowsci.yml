@@ -1,0 +1,47 @@
+[1mdiff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml[m
+[1mnew file mode 100644[m
+[1mindex 0000000..e33a5ad[m
+[1m--- /dev/null[m
+[1m+++ b/.github/workflows/ci.yml[m
+[36m@@ -0,0 +1,41 @@[m
+[32m+[m
+[32m+[m[32mname: CommerceFlow CI[m
+[32m+[m
+[32m+[m[32mon:[m
+[32m+[m[32m  push:[m
+[32m+[m[32m    branches: [main][m
+[32m+[m[32m    paths:[m
+[32m+[m[32m      - "catalog-service/**"[m
+[32m+[m[32m      - ".github/workflows/**"[m
+[32m+[m
+[32m+[m[32m  pull_request:[m
+[32m+[m[32m    branches: [main][m
+[32m+[m[32m    paths:[m
+[32m+[m[32m      - "catalog-service/**"[m
+[32m+[m[32m      - ".github/workflows/**"[m
+[32m+[m
+[32m+[m[32mjobs:[m
+[32m+[m[32m  catalog-service:[m
+[32m+[m[32m    name: Catalog Service - Build and Test[m
+[32m+[m[32m    runs-on: ubuntu-latest[m
+[32m+[m
+[32m+[m[32m    steps:[m
+[32m+[m[32m      - name: Checkout repository[m
+[32m+[m[32m        uses: actions/checkout@v4[m
+[32m+[m
+[32m+[m[32m      - name: Set up Java 21[m
+[32m+[m[32m        uses: actions/setup-java@v4[m
+[32m+[m[32m        with:[m
+[32m+[m[32m          distribution: temurin[m
+[32m+[m[32m          java-version: "21"[m
+[32m+[m[32m          cache: maven[m
+[32m+[m
+[32m+[m[32m      - name: Run tests and verify[m
+[32m+[m[32m        working-directory: catalog-service[m
+[32m+[m[32m        run: |[m
+[32m+[m[32m          chmod +x mvnw[m
+[32m+[m[32m          ./mvnw -B clean verify[m
+[32m+[m
+[32m+[m[32m      - name: Build Docker image[m
+[32m+[m[32m        working-directory: catalog-service[m
+[32m+[m[32m        run: docker build -t commerce-flow-catalog-service:ci .[m
