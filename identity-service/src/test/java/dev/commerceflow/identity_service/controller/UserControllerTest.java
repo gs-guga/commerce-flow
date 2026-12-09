@@ -11,6 +11,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import dev.commerceflow.identity_service.config.SecurityConfig;
@@ -28,6 +30,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @WebMvcTest(UserController.class)
 @Import({GlobalExceptionHandler.class, SecurityConfig.class})
 class UserControllerTest {
+    @MockitoBean
+    private JwtDecoder jwtDecoder;
 
     @Autowired
     private MockMvc mockMvc;
@@ -50,6 +54,7 @@ class UserControllerTest {
     }
 
     @Test
+    @WithMockUser
     void shouldCreateUser() throws Exception {
 
         when(userService.create(any()))
@@ -72,6 +77,7 @@ class UserControllerTest {
     }
 
     @Test
+    @WithMockUser
     void shouldListUsers() throws Exception {
 
         when(userService.findAll())
@@ -83,6 +89,7 @@ class UserControllerTest {
     }
 
     @Test
+    @WithMockUser
     void shouldFindUserById() throws Exception {
 
         when(userService.findById(userId))
@@ -95,6 +102,7 @@ class UserControllerTest {
     }
 
     @Test
+    @WithMockUser
     void shouldUpdateUser() throws Exception {
 
         UserResponse updated = new UserResponse(
@@ -124,6 +132,7 @@ class UserControllerTest {
     }
 
     @Test
+    @WithMockUser
     void shouldDeleteUser() throws Exception {
 
         doNothing().when(userService).delete(userId);
@@ -135,6 +144,7 @@ class UserControllerTest {
     }
 
     @Test
+    @WithMockUser
     void shouldReturnNotFoundWhenUserDoesNotExist() throws Exception {
 
         when(userService.findById(userId))

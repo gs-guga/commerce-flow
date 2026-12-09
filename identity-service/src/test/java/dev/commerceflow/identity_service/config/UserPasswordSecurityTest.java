@@ -1,9 +1,10 @@
-package dev.commerceflow.identity_service.service;
+package dev.commerceflow.identity_service.config;
 
 import dev.commerceflow.identity_service.dtos.CreateUserRequest;
 import dev.commerceflow.identity_service.dtos.UpdateUserRequest;
 import dev.commerceflow.identity_service.entity.User;
 import dev.commerceflow.identity_service.repository.UserRepository;
+import dev.commerceflow.identity_service.service.UserService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
