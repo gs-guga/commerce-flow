@@ -2,6 +2,7 @@ package dev.commerceflow.identity_service.config;
 
 import dev.commerceflow.identity_service.dtos.CreateUserRequest;
 import dev.commerceflow.identity_service.dtos.UpdateUserRequest;
+import dev.commerceflow.identity_service.entity.Role;
 import dev.commerceflow.identity_service.entity.User;
 import dev.commerceflow.identity_service.repository.UserRepository;
 import dev.commerceflow.identity_service.service.UserService;
@@ -76,7 +77,7 @@ class UserPasswordSecurityTest {
         existingUser.setName("João Silva");
         existingUser.setEmail("joao@email.com");
         existingUser.setPassword("$2a$12$existingEncodedPassword");
-        existingUser.setRole("CUSTOMER");
+        existingUser.setRole(Role.CUSTOMER);
         existingUser.setActive(true);
 
         when(userRepository.findById(userId))

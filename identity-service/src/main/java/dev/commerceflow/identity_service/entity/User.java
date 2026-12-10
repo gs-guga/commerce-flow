@@ -27,8 +27,9 @@ public class User {
     @Column(nullable = false, length = 255)
     private String password;
 
+    @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 30)
-    private String role;
+    private Role role;
 
     @Column(nullable = false)
     private boolean active = true;

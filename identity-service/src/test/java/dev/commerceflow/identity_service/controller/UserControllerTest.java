@@ -77,7 +77,7 @@ class UserControllerTest {
     }
 
     @Test
-    @WithMockUser
+    @WithMockUser(roles = "ADMIN")
     void shouldListUsers() throws Exception {
 
         when(userService.findAll())
@@ -89,7 +89,7 @@ class UserControllerTest {
     }
 
     @Test
-    @WithMockUser
+    @WithMockUser(roles = "ADMIN")
     void shouldFindUserById() throws Exception {
 
         when(userService.findById(userId))
@@ -102,7 +102,7 @@ class UserControllerTest {
     }
 
     @Test
-    @WithMockUser
+    @WithMockUser(roles = "ADMIN")
     void shouldUpdateUser() throws Exception {
 
         UserResponse updated = new UserResponse(
@@ -132,7 +132,7 @@ class UserControllerTest {
     }
 
     @Test
-    @WithMockUser
+    @WithMockUser(roles = "ADMIN")
     void shouldDeleteUser() throws Exception {
 
         doNothing().when(userService).delete(userId);
@@ -144,7 +144,7 @@ class UserControllerTest {
     }
 
     @Test
-    @WithMockUser
+    @WithMockUser(roles = "ADMIN")
     void shouldReturnNotFoundWhenUserDoesNotExist() throws Exception {
 
         when(userService.findById(userId))

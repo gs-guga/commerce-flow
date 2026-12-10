@@ -35,6 +35,7 @@ public class JwtService {
                 .expiresAt(expiresAt)
                 .subject(user.getEmail())
                 .claim("userId", user.getId().toString())
+                .claim("role", user.getRole().name())
                 .build();
 
         JwsHeader header = JwsHeader.with(MacAlgorithm.HS256).build();

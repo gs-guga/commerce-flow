@@ -4,6 +4,7 @@ package dev.commerceflow.identity_service.service;
 import dev.commerceflow.identity_service.dtos.CreateUserRequest;
 import dev.commerceflow.identity_service.dtos.UpdateUserRequest;
 import dev.commerceflow.identity_service.dtos.UserResponse;
+import dev.commerceflow.identity_service.entity.Role;
 import dev.commerceflow.identity_service.entity.User;
 import dev.commerceflow.identity_service.exception.EmailAlreadyInUseException;
 import dev.commerceflow.identity_service.exception.UserNotFoundException;
@@ -44,7 +45,7 @@ class UserServiceTest {
         user.setName("João Silva");
         user.setEmail("joao@email.com");
         user.setPassword("encrypted-password");
-        user.setRole("CUSTOMER");
+        user.setRole(Role.CUSTOMER);
         user.setActive(true);
     }
 

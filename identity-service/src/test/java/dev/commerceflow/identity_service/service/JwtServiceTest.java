@@ -1,6 +1,7 @@
 
 package dev.commerceflow.identity_service.service;
 
+import dev.commerceflow.identity_service.entity.Role;
 import dev.commerceflow.identity_service.entity.User;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -32,6 +33,7 @@ class JwtServiceTest {
         User user = new User();
         user.setId(UUID.randomUUID());
         user.setEmail("teste@email.com");
+        user.setRole(Role.CUSTOMER);
 
         Jwt jwt = Jwt.withTokenValue("fake-jwt-token")
                 .header("alg", "HS256")
@@ -60,6 +62,7 @@ class JwtServiceTest {
         User user = new User();
         user.setId(UUID.randomUUID());
         user.setEmail("teste@email.com");
+        user.setRole(Role.CUSTOMER);
 
         when(jwtEncoder.encode(any(JwtEncoderParameters.class)))
                 .thenAnswer(invocation -> {
