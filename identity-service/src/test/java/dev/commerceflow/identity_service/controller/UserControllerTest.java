@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.test.context.support.WithMockUser;
@@ -26,6 +27,8 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 
 @WebMvcTest(UserController.class)
 @Import({GlobalExceptionHandler.class, SecurityConfig.class})
@@ -187,6 +190,76 @@ class UserControllerTest {
                 .andExpect(status().isBadRequest());
 
         verify(userService, never()).create(any());
+    }
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void shouldReturnGenericMessageWhenUnexpectedExceptionOccurs() throws Exception {
+
+        when(userService.findById(userId))
+                .thenThrow(new RuntimeException("Database password exposed"));
+
+        mockMvc.perform(get("/api/users/{id}", userId))
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.status").value(500))
+                .andExpect(jsonPath("$.title").value("Internal Server Error"))
+                .andExpect(jsonPath("$.detail")
+                        .value("An unexpected internal error occurred"))
+                .andExpect(content().string(
+                        not(containsString("Database password exposed"))
+                ));
+    }
+    @Test
+    void shouldReturnBadRequestWhenJsonIsMalformed() throws Exception {
+
+        mockMvc.perform(post("/api/users")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                            {
+                                "name": "Teste JSON",
+                                "email": "teste@email.com",
+                                "password": "Senha123"
+                            """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.detail")
+                        .value("Invalid or malformed JSON request"));
+
+        verify(userService, never()).create(any());
+    }
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void shouldReturnConflictWhenUpdatingWithExistingEmail() throws Exception {
+
+        when(userService.update(eq(userId), any()))
+                .thenThrow(new EmailAlreadyInUseException("Email already registered"));
+
+        mockMvc.perform(put("/api/users/{id}", userId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                            {
+                                "name": "João Silva",
+                                "email": "existente@email.com"
+                            }
+                            """))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.status").value(409))
+                .andExpect(jsonPath("$.detail").value("Email already registered"));
+    }
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void shouldReturnConflictWhenDatabaseConstraintIsViolated() throws Exception {
+
+        when(userService.findById(userId))
+                .thenThrow(new DataIntegrityViolationException("Internal database details"));
+
+        mockMvc.perform(get("/api/users/{id}", userId))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.status").value(409))
+                .andExpect(jsonPath("$.detail")
+                        .value("A database constraint was violated"))
+                .andExpect(content().string(
+                        not(containsString("Internal database details"))
+                ));
     }
 }
 

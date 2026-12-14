@@ -87,4 +87,21 @@ class AuthControllerTest {
                                 """))
                 .andExpect(status().isBadRequest());
     }
+    @Test
+    void shouldReturnBadRequestWhenLoginJsonIsMalformed() throws Exception {
+
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                            {
+                                "email": "teste@email.com",
+                                "password": "Senha123"
+                            """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.detail")
+                        .value("Invalid or malformed JSON request"));
+
+        verify(authService, never()).login(any());
+    }
 }
