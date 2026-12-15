@@ -1,15 +1,16 @@
 package dev.commerceflow.inventory_service.service;
 
-import dev.commerceflow.inventory_service.dto.CreateInventoryMovementRequest;
-import dev.commerceflow.inventory_service.dto.InventoryItemResponse;
-import dev.commerceflow.inventory_service.dto.InventoryMovementResponse;
+import dev.commerceflow.inventory_service.dto.*;
 import dev.commerceflow.inventory_service.entity.InventoryItem;
 import dev.commerceflow.inventory_service.entity.InventoryMovement;
+import dev.commerceflow.inventory_service.entity.InventoryReservation;
 import dev.commerceflow.inventory_service.enums.InventoryAdjustmentDirection;
 import dev.commerceflow.inventory_service.enums.InventoryMovementType;
 import dev.commerceflow.inventory_service.exception.InventoryItemNotFoundException;
+import dev.commerceflow.inventory_service.exception.InventoryReservationNotFoundException;
 import dev.commerceflow.inventory_service.repository.InventoryItemRepository;
 import dev.commerceflow.inventory_service.repository.InventoryMovementRepository;
+import dev.commerceflow.inventory_service.repository.InventoryReservationRepository;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
@@ -24,19 +25,40 @@ public class InventoryService {
 
     private final InventoryItemRepository inventoryItemRepository;
     private final InventoryMovementRepository inventoryMovementRepository;
+    private final InventoryReservationRepository inventoryReservationRepository;
 
     public InventoryService(
             InventoryItemRepository inventoryItemRepository,
-            InventoryMovementRepository inventoryMovementRepository
+            InventoryMovementRepository inventoryMovementRepository,
+            InventoryReservationRepository inventoryReservationRepository
     ) {
         this.inventoryItemRepository = inventoryItemRepository;
         this.inventoryMovementRepository = inventoryMovementRepository;
+        this.inventoryReservationRepository = inventoryReservationRepository;
+    }
+    @Transactional
+    public InventoryItemResponse createInventoryItem(CreateInventoryItemRequest request) {
+        if (inventoryItemRepository.existsByProductId(request.productId())) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Inventory already exists for this product"
+            );
+        }
+
+        InventoryItem inventoryItem = new InventoryItem(
+                request.productId(),
+                request.quantityOnHand(),
+                0
+        );
+
+        InventoryItem savedItem = inventoryItemRepository.saveAndFlush(inventoryItem);
+
+        return toResponse(savedItem);
     }
 
     @Transactional(readOnly = true)
     public InventoryItemResponse findByProductId(UUID productId) {
-        InventoryItem inventoryItem = findInventoryItem(productId);
-        return toResponse(inventoryItem);
+        return toResponse(findInventoryItem(productId));
     }
 
     @Transactional(readOnly = true)
@@ -50,7 +72,7 @@ public class InventoryService {
             UUID productId,
             CreateInventoryMovementRequest request
     ) {
-        InventoryItem inventoryItem = findInventoryItem(productId);
+        InventoryItem inventoryItem = findInventoryItemForUpdate(productId);
 
         long quantity = request.quantity();
         validateQuantity(quantity);
@@ -63,8 +85,6 @@ public class InventoryService {
                 inventoryItem.getQuantityReserved()
         );
 
-        // Persiste a alteração do estoque dentro da transação.
-        // Se o histórico falhar, a transação também será revertida.
         inventoryItemRepository.saveAndFlush(inventoryItem);
 
         InventoryMovement movement = new InventoryMovement(
@@ -77,7 +97,8 @@ public class InventoryService {
                 request.reason()
         );
 
-        InventoryMovement savedMovement = inventoryMovementRepository.save(movement);
+        InventoryMovement savedMovement =
+                inventoryMovementRepository.saveAndFlush(movement);
 
         return toMovementResponse(savedMovement);
     }
@@ -94,18 +115,113 @@ public class InventoryService {
                 .map(this::toMovementResponse);
     }
 
+    @Transactional
+    public InventoryReservationResponse createReservation(
+            UUID productId,
+            CreateInventoryReservationRequest request
+    ) {
+        validateReservationQuantity(request.quantity());
+
+        InventoryItem inventoryItem = findInventoryItemForUpdate(productId);
+
+        long requestedQuantity = request.quantity();
+        long availableQuantity = inventoryItem.getQuantityAvailable();
+
+        if (requestedQuantity > availableQuantity) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Insufficient available inventory for reservation"
+            );
+        }
+
+        long newReservedQuantity;
+
+        try {
+            newReservedQuantity = Math.addExact(
+                    inventoryItem.getQuantityReserved(),
+                    requestedQuantity
+            );
+        } catch (ArithmeticException exception) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Reserved inventory quantity exceeds the supported limit"
+            );
+        }
+
+        inventoryItem.updateQuantities(
+                inventoryItem.getQuantityOnHand(),
+                newReservedQuantity
+        );
+
+        inventoryItemRepository.saveAndFlush(inventoryItem);
+
+        InventoryReservation reservation =
+                new InventoryReservation(productId, requestedQuantity);
+
+        InventoryReservation savedReservation =
+                inventoryReservationRepository.saveAndFlush(reservation);
+
+        return toReservationResponse(savedReservation);
+    }
+
+    @Transactional
+    public InventoryReservationResponse releaseReservation(UUID reservationId) {
+        InventoryReservation reservation = inventoryReservationRepository
+                .findByIdForUpdate(reservationId)
+                .orElseThrow(() ->
+                        new InventoryReservationNotFoundException(reservationId)
+                );
+
+        // Uma reserva já liberada não altera o estoque novamente.
+        if (!reservation.release()) {
+            return toReservationResponse(reservation);
+        }
+
+        InventoryItem inventoryItem =
+                findInventoryItemForUpdate(reservation.getProductId());
+
+        long reservedQuantity = inventoryItem.getQuantityReserved();
+        long reservationQuantity = reservation.getQuantity();
+
+        if (reservationQuantity > reservedQuantity) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Reservation quantity exceeds the reserved inventory balance"
+            );
+        }
+
+        inventoryItem.updateQuantities(
+                inventoryItem.getQuantityOnHand(),
+                reservedQuantity - reservationQuantity
+        );
+
+        inventoryItemRepository.saveAndFlush(inventoryItem);
+
+        InventoryReservation savedReservation =
+                inventoryReservationRepository.saveAndFlush(reservation);
+
+        return toReservationResponse(savedReservation);
+    }
+
     private long calculateNewQuantity(
             InventoryItem inventoryItem,
             CreateInventoryMovementRequest request
     ) {
         long currentQuantity = inventoryItem.getQuantityOnHand();
         long availableQuantity = inventoryItem.getQuantityAvailable();
-        long movementQuantity = request.quantity();
 
         return switch (request.type()) {
             case ENTRY -> calculateEntry(currentQuantity, request);
-            case EXIT -> calculateExit(currentQuantity, availableQuantity, request);
-            case ADJUSTMENT -> calculateAdjustment(currentQuantity, availableQuantity, request);
+            case EXIT -> calculateExit(
+                    currentQuantity,
+                    availableQuantity,
+                    request
+            );
+            case ADJUSTMENT -> calculateAdjustment(
+                    currentQuantity,
+                    availableQuantity,
+                    request
+            );
         };
     }
 
@@ -114,7 +230,6 @@ public class InventoryService {
             CreateInventoryMovementRequest request
     ) {
         validateNoAdjustmentDirection(request);
-
         return addQuantity(currentQuantity, request.quantity());
     }
 
@@ -134,7 +249,8 @@ public class InventoryService {
             long availableQuantity,
             CreateInventoryMovementRequest request
     ) {
-        InventoryAdjustmentDirection direction = request.adjustmentDirection();
+        InventoryAdjustmentDirection direction =
+                request.adjustmentDirection();
 
         if (direction == null) {
             throw new ResponseStatusException(
@@ -146,7 +262,10 @@ public class InventoryService {
         return switch (direction) {
             case INCREASE -> addQuantity(currentQuantity, request.quantity());
             case DECREASE -> {
-                validateAvailableQuantity(availableQuantity, request.quantity());
+                validateAvailableQuantity(
+                        availableQuantity,
+                        request.quantity()
+                );
                 yield currentQuantity - request.quantity();
             }
         };
@@ -172,7 +291,19 @@ public class InventoryService {
         }
     }
 
-    private void validateAvailableQuantity(long availableQuantity, long requestedQuantity) {
+    private void validateReservationQuantity(Long quantity) {
+        if (quantity == null || quantity <= 0) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Reservation quantity must be positive"
+            );
+        }
+    }
+
+    private void validateAvailableQuantity(
+            long availableQuantity,
+            long requestedQuantity
+    ) {
         if (requestedQuantity > availableQuantity) {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
@@ -181,7 +312,9 @@ public class InventoryService {
         }
     }
 
-    private void validateNoAdjustmentDirection(CreateInventoryMovementRequest request) {
+    private void validateNoAdjustmentDirection(
+            CreateInventoryMovementRequest request
+    ) {
         if (request.adjustmentDirection() != null) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
@@ -192,7 +325,16 @@ public class InventoryService {
 
     private InventoryItem findInventoryItem(UUID productId) {
         return inventoryItemRepository.findByProductId(productId)
-                .orElseThrow(() -> new InventoryItemNotFoundException(productId));
+                .orElseThrow(() ->
+                        new InventoryItemNotFoundException(productId)
+                );
+    }
+
+    private InventoryItem findInventoryItemForUpdate(UUID productId) {
+        return inventoryItemRepository.findByProductIdForUpdate(productId)
+                .orElseThrow(() ->
+                        new InventoryItemNotFoundException(productId)
+                );
     }
 
     private InventoryItemResponse toResponse(InventoryItem inventoryItem) {
@@ -207,7 +349,9 @@ public class InventoryService {
         );
     }
 
-    private InventoryMovementResponse toMovementResponse(InventoryMovement movement) {
+    private InventoryMovementResponse toMovementResponse(
+            InventoryMovement movement
+    ) {
         return new InventoryMovementResponse(
                 movement.getId(),
                 movement.getProductId(),
@@ -218,6 +362,19 @@ public class InventoryService {
                 movement.getNewQuantityOnHand(),
                 movement.getReason(),
                 movement.getCreatedAt()
+        );
+    }
+
+    private InventoryReservationResponse toReservationResponse(
+            InventoryReservation reservation
+    ) {
+        return new InventoryReservationResponse(
+                reservation.getId(),
+                reservation.getProductId(),
+                reservation.getQuantity(),
+                reservation.getStatus(),
+                reservation.getCreatedAt(),
+                reservation.getUpdatedAt()
         );
     }
 }

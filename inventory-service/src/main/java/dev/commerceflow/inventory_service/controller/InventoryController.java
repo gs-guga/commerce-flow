@@ -1,8 +1,6 @@
 package dev.commerceflow.inventory_service.controller;
 
-import dev.commerceflow.inventory_service.dto.CreateInventoryMovementRequest;
-import dev.commerceflow.inventory_service.dto.InventoryItemResponse;
-import dev.commerceflow.inventory_service.dto.InventoryMovementResponse;
+import dev.commerceflow.inventory_service.dto.*;
 import dev.commerceflow.inventory_service.service.InventoryService;
 import jakarta.validation.Valid;
 import org.springframework.data.domain.Page;
@@ -31,16 +29,29 @@ public class InventoryController {
     }
 
     @GetMapping("/{productId}")
-    public InventoryItemResponse findByProductId(@PathVariable UUID productId) {
+    public InventoryItemResponse findByProductId(
+            @PathVariable UUID productId
+    ) {
         return inventoryService.findByProductId(productId);
     }
 
     @GetMapping
     public Page<InventoryItemResponse> findAll(
-            @PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC)
+            @PageableDefault(
+                    size = 20,
+                    sort = "createdAt",
+                    direction = Sort.Direction.DESC
+            )
             Pageable pageable
     ) {
         return inventoryService.findAll(pageable);
+    }
+    @PostMapping
+    @ResponseStatus(HttpStatus.CREATED)
+    public InventoryItemResponse createInventoryItem(
+            @Valid @RequestBody CreateInventoryItemRequest request
+    ) {
+        return inventoryService.createInventoryItem(request);
     }
 
     @PostMapping("/{productId}/movements")
@@ -58,5 +69,21 @@ public class InventoryController {
             @PageableDefault(size = 20) Pageable pageable
     ) {
         return inventoryService.findMovements(productId, pageable);
+    }
+
+    @PostMapping("/{productId}/reservations")
+    @ResponseStatus(HttpStatus.CREATED)
+    public InventoryReservationResponse createReservation(
+            @PathVariable UUID productId,
+            @Valid @RequestBody CreateInventoryReservationRequest request
+    ) {
+        return inventoryService.createReservation(productId, request);
+    }
+
+    @PostMapping("/reservations/{reservationId}/release")
+    public InventoryReservationResponse releaseReservation(
+            @PathVariable UUID reservationId
+    ) {
+        return inventoryService.releaseReservation(reservationId);
     }
 }
