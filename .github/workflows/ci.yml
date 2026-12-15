@@ -78,7 +78,7 @@ jobs:
       POSTGRES_USER: identity_user
       POSTGRES_PASSWORD: identity_password
       POSTGRES_PORT: 5432
-      JWT_SECRET: commerceflow-ci-jwt-secret-key-2026-123456
+      JWT_SECRET: +tfoGT455Gc+H+XdZMPm0fD7SyeGug7bwCi5OpoTBN4=
       JWT_EXPIRATION: 900
 
     services:
