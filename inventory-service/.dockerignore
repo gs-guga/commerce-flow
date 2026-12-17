@@ -1,0 +1,18 @@
+  inventory-service:
+    build:
+      context: ./inventory-service
+      dockerfile: Dockerfile
+    container_name: commerce-inventory-service
+    env_file:
+      - ./inventory-service/.env
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      SPRING_DATASOURCE_URL: jdbc:postgresql://inventory-postgres:5432/commerce_inventory
+      CATALOG_SERVICE_BASE_URL: http://catalog-service:8081
+    ports:
+      - "8083:8083"
+    depends_on:
+      inventory-postgres:
+        condition: service_healthy
+      catalog-service:
+        condition: service_started

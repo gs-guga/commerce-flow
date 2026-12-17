@@ -27,9 +27,14 @@ import java.util.concurrent.TimeUnit;
 import static org.junit.jupiter.api.Assertions.*;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import dev.commerceflow.inventory_service.client.CatalogProductClient;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 @SpringBootTest
 class InventoryConcurrencyIntegrationTests {
+
+    @MockitoBean
+    private CatalogProductClient catalogProductClient;
 
     @Autowired
     private PlatformTransactionManager transactionManager;

@@ -59,8 +59,43 @@ services:
     depends_on:
       identity-postgres:
         condition: service_healthy
+
+  inventory-postgres:
+    image: postgres:17
+    container_name: commerce-inventory-db
+    env_file:
+      - ./inventory-service/.env
+    ports:
+      - "5436:5432"
+    volumes:
+      - inventory_data:/var/lib/postgresql/data
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U inventory_user -d commerce_inventory" ]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  inventory-service:
+    build:
+      context: ./inventory-service
+      dockerfile: Dockerfile
+    container_name: commerce-inventory-service
+    env_file:
+      - ./inventory-service/.env
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      SPRING_DATASOURCE_URL: jdbc:postgresql://inventory-postgres:5432/commerce_inventory
+      CATALOG_SERVICE_BASE_URL: http://catalog-service:8081
+    ports:
+      - "8083:8083"
+    depends_on:
+      inventory-postgres:
+        condition: service_healthy
+      catalog-service:
+        condition: service_started
 volumes:
   catalog_data:
   identity_data:
+  inventory_data:
 
   

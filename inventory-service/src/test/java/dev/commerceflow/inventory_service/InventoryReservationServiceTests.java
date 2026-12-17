@@ -1,5 +1,6 @@
 package dev.commerceflow.inventory_service;
 
+import dev.commerceflow.inventory_service.client.CatalogProductClient;
 import dev.commerceflow.inventory_service.dto.CreateInventoryReservationRequest;
 import dev.commerceflow.inventory_service.entity.InventoryItem;
 import dev.commerceflow.inventory_service.entity.InventoryReservation;
@@ -23,12 +24,13 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
-import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 class InventoryReservationServiceTests {
+
+    @Mock
+    private CatalogProductClient catalogProductClient;
 
     @Mock
     private InventoryItemRepository inventoryItemRepository;
@@ -94,7 +96,7 @@ class InventoryReservationServiceTests {
         assertEquals(10, item.getQuantityOnHand());
         assertEquals(2, item.getQuantityReserved());
 
-        verify(inventoryReservationRepository)
+        verify(inventoryReservationRepository, times(2))
                 .findByProductIdAndIdempotencyKey(any(), any());
     }
 

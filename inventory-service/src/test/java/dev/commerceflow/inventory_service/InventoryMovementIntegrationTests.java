@@ -18,11 +18,16 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import dev.commerceflow.inventory_service.client.CatalogProductClient;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 @SpringBootTest
 @AutoConfigureMockMvc
 @Transactional
 class InventoryMovementIntegrationTests {
+
+    @MockitoBean
+    private CatalogProductClient catalogProductClient;
 
     @Autowired
     private MockMvc mockMvc;

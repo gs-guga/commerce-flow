@@ -5,7 +5,7 @@ import dev.commerceflow.inventory_service.entity.InventoryItem;
 import dev.commerceflow.inventory_service.entity.InventoryMovement;
 import dev.commerceflow.inventory_service.entity.InventoryReservation;
 import dev.commerceflow.inventory_service.enums.InventoryAdjustmentDirection;
-import dev.commerceflow.inventory_service.enums.InventoryMovementType;
+import dev.commerceflow.inventory_service.client.CatalogProductClient;
 import dev.commerceflow.inventory_service.exception.InventoryItemNotFoundException;
 import dev.commerceflow.inventory_service.exception.InventoryReservationNotFoundException;
 import dev.commerceflow.inventory_service.repository.InventoryItemRepository;
@@ -19,6 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 
 @Service
@@ -27,18 +28,26 @@ public class InventoryService {
     private final InventoryItemRepository inventoryItemRepository;
     private final InventoryMovementRepository inventoryMovementRepository;
     private final InventoryReservationRepository inventoryReservationRepository;
+    private final CatalogProductClient catalogProductClient;
 
     public InventoryService(
             InventoryItemRepository inventoryItemRepository,
             InventoryMovementRepository inventoryMovementRepository,
-            InventoryReservationRepository inventoryReservationRepository
+            InventoryReservationRepository inventoryReservationRepository,
+            CatalogProductClient catalogProductClient
     ) {
         this.inventoryItemRepository = inventoryItemRepository;
         this.inventoryMovementRepository = inventoryMovementRepository;
         this.inventoryReservationRepository = inventoryReservationRepository;
+        this.catalogProductClient = catalogProductClient;
     }
+
+
     @Transactional
     public InventoryItemResponse createInventoryItem(CreateInventoryItemRequest request) {
+
+        catalogProductClient.validateProductExists(request.productId());
+
         if (inventoryItemRepository.existsByProductId(request.productId())) {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
@@ -54,6 +63,7 @@ public class InventoryService {
 
         InventoryItem savedItem = inventoryItemRepository.saveAndFlush(inventoryItem);
 
+
         return toResponse(savedItem);
     }
 
@@ -68,12 +78,18 @@ public class InventoryService {
                 .map(this::toResponse);
     }
 
+
+
     @Transactional
     public InventoryMovementResponse createMovement(
             UUID productId,
             CreateInventoryMovementRequest request
     ) {
-        return createMovement(productId, request, UUID.randomUUID().toString());
+        return createMovement(
+                productId,
+                request,
+                UUID.randomUUID().toString()
+        );
     }
 
     @Transactional
@@ -83,9 +99,6 @@ public class InventoryService {
             String idempotencyKey
     ) {
         validateIdempotencyKey(idempotencyKey);
-
-        InventoryItem inventoryItem = findInventoryItemForUpdate(productId);
-
         validateQuantity(request.quantity());
 
         InventoryMovement existingMovement = inventoryMovementRepository
@@ -97,7 +110,10 @@ public class InventoryService {
                     existingMovement.getType() == request.type()
                             && existingMovement.getAdjustmentDirection() == request.adjustmentDirection()
                             && existingMovement.getQuantity() == request.quantity()
-                            && Objects.equals(existingMovement.getReason(), request.reason());
+                            && Objects.equals(
+                            existingMovement.getReason(),
+                            request.reason()
+                    );
 
             if (!sameRequest) {
                 throw new ResponseStatusException(
@@ -109,31 +125,112 @@ public class InventoryService {
             return toMovementResponse(existingMovement);
         }
 
-        long previousQuantity = inventoryItem.getQuantityOnHand();
-        long newQuantity = calculateNewQuantity(inventoryItem, request);
+        catalogProductClient.validateProductExists(productId);
+
+        InventoryItem inventoryItem = findInventoryItemForUpdate(productId);
+
+        Optional<InventoryMovement> movementAfterLock =
+                inventoryMovementRepository.findByProductIdAndIdempotencyKey(
+                        productId,
+                        idempotencyKey
+                );
+
+        if (movementAfterLock.isPresent()) {
+            InventoryMovement existing = movementAfterLock.get();
+
+            boolean samePayload =
+                    existing.getType() == request.type()
+                            && existing.getAdjustmentDirection() == request.adjustmentDirection()
+                            && existing.getQuantity() == request.quantity()
+                            && Objects.equals(existing.getReason(), request.reason());
+
+            if (!samePayload) {
+                throw new ResponseStatusException(
+                        HttpStatus.CONFLICT,
+                        "Idempotency key already used with a different payload"
+                );
+            }
+
+            return toMovementResponse(existing);
+        }
+
+        long quantityBefore = inventoryItem.getQuantityOnHand();
+        long quantityAfter;
+
+        switch (request.type()) {
+            case ENTRY -> quantityAfter = Math.addExact(
+                    quantityBefore,
+                    request.quantity()
+            );
+
+            case EXIT -> {
+                if (inventoryItem.getQuantityAvailable() < request.quantity()) {
+                    throw new ResponseStatusException(
+                            HttpStatus.CONFLICT,
+                            "Insufficient available inventory"
+                    );
+                }
+
+                quantityAfter = Math.subtractExact(
+                        quantityBefore,
+                        request.quantity()
+                );
+            }
+
+            case ADJUSTMENT -> {
+                if (request.adjustmentDirection() == null) {
+                    throw new ResponseStatusException(
+                            HttpStatus.BAD_REQUEST,
+                            "Adjustment direction is required"
+                    );
+                }
+
+                quantityAfter = switch (request.adjustmentDirection()) {
+                    case INCREASE -> Math.addExact(
+                            quantityBefore,
+                            request.quantity()
+                    );
+                    case DECREASE -> {
+                        if (inventoryItem.getQuantityAvailable() < request.quantity()) {
+                            throw new ResponseStatusException(
+                                    HttpStatus.CONFLICT,
+                                    "Insufficient available inventory"
+                            );
+                        }
+
+                        yield Math.subtractExact(
+                                quantityBefore,
+                                request.quantity()
+                        );
+                    }
+                };
+            }
+
+            default -> throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Unsupported inventory movement type"
+            );
+        }
 
         inventoryItem.updateQuantities(
-                newQuantity,
+                quantityAfter,
                 inventoryItem.getQuantityReserved()
         );
-
-        inventoryItemRepository.saveAndFlush(inventoryItem);
 
         InventoryMovement movement = new InventoryMovement(
                 productId,
                 request.type(),
                 request.adjustmentDirection(),
                 request.quantity(),
-                previousQuantity,
-                newQuantity,
+                quantityBefore,
+                quantityAfter,
                 request.reason(),
                 idempotencyKey
         );
 
-        InventoryMovement savedMovement =
-                inventoryMovementRepository.saveAndFlush(movement);
+        inventoryMovementRepository.save(movement);
 
-        return toMovementResponse(savedMovement);
+        return toMovementResponse(movement);
     }
 
     @Transactional(readOnly = true)
@@ -169,8 +266,6 @@ public class InventoryService {
         validateIdempotencyKey(idempotencyKey);
         validateReservationQuantity(request.quantity());
 
-        InventoryItem inventoryItem = findInventoryItemForUpdate(productId);
-
         InventoryReservation existingReservation = inventoryReservationRepository
                 .findByProductIdAndIdempotencyKey(productId, idempotencyKey)
                 .orElse(null);
@@ -184,6 +279,25 @@ public class InventoryService {
             }
 
             return toReservationResponse(existingReservation);
+        }
+
+        catalogProductClient.validateProductExists(productId);
+
+        InventoryItem inventoryItem = findInventoryItemForUpdate(productId);
+        InventoryReservation reservationAfterLock =
+                inventoryReservationRepository
+                        .findByProductIdAndIdempotencyKey(productId, idempotencyKey)
+                        .orElse(null);
+
+        if (reservationAfterLock != null) {
+            if (reservationAfterLock.getQuantity() != request.quantity()) {
+                throw new ResponseStatusException(
+                        HttpStatus.CONFLICT,
+                        "Idempotency key was already used with a different request"
+                );
+            }
+
+            return toReservationResponse(reservationAfterLock);
         }
 
         long requestedQuantity = request.quantity();
