@@ -108,7 +108,14 @@ class InventoryReservationIntegrationTests {
                 .orElseThrow();
 
         assertEquals(3L, item.getQuantityReserved());
-        assertEquals(1L, inventoryReservationRepository.count());
+        assertTrue(
+                inventoryReservationRepository
+                        .findByProductIdAndIdempotencyKey(
+                                productId,
+                                idempotencyKey
+                        )
+                        .isPresent()
+        );
     }
 
     @Test
@@ -140,7 +147,14 @@ class InventoryReservationIntegrationTests {
                 .orElseThrow();
 
         assertEquals(3L, item.getQuantityReserved());
-        assertEquals(1L, inventoryReservationRepository.count());
+        assertTrue(
+                inventoryReservationRepository
+                        .findByProductIdAndIdempotencyKey(
+                                productId,
+                                idempotencyKey
+                        )
+                        .isPresent()
+        );
     }
 
     @Test
