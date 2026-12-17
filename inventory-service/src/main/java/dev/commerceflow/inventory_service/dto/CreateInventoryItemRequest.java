@@ -6,7 +6,13 @@ import jakarta.validation.constraints.PositiveOrZero;
 import java.util.UUID;
 
 public record CreateInventoryItemRequest(
-        @NotNull UUID productId,
-        @NotNull @PositiveOrZero Long quantityOnHand
+
+        @NotNull(message = "Product ID is required")
+        UUID productId,
+
+        @NotNull(message = "Initial quantity is required")
+        @PositiveOrZero(message = "Initial quantity cannot be negative")
+        Long quantityOnHand
+
 ) {
 }

@@ -7,6 +7,7 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
 import org.springframework.web.server.ResponseStatusException;
+import dev.commerceflow.inventory_service.exception.ProductNotFoundException;
 
 import java.util.UUID;
 
@@ -35,11 +36,7 @@ public class CatalogProductClient {
 
         } catch (RestClientResponseException exception) {
             if (exception.getStatusCode().value() == 404) {
-                throw new ResponseStatusException(
-                        HttpStatus.NOT_FOUND,
-                        "Product not found in Catalog Service",
-                        exception
-                );
+                throw new ProductNotFoundException();
             }
 
             if (exception.getStatusCode().is5xxServerError()

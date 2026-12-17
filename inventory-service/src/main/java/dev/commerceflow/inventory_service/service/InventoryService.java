@@ -17,7 +17,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
-
+import dev.commerceflow.inventory_service.exception.InsufficientInventoryException;
+import dev.commerceflow.inventory_service.exception.InvalidReservationException;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -165,10 +166,7 @@ public class InventoryService {
 
             case EXIT -> {
                 if (inventoryItem.getQuantityAvailable() < request.quantity()) {
-                    throw new ResponseStatusException(
-                            HttpStatus.CONFLICT,
-                            "Insufficient available inventory"
-                    );
+                    throw new InsufficientInventoryException();
                 }
 
                 quantityAfter = Math.subtractExact(
@@ -192,10 +190,7 @@ public class InventoryService {
                     );
                     case DECREASE -> {
                         if (inventoryItem.getQuantityAvailable() < request.quantity()) {
-                            throw new ResponseStatusException(
-                                    HttpStatus.CONFLICT,
-                                    "Insufficient available inventory"
-                            );
+                            throw new InsufficientInventoryException();
                         }
 
                         yield Math.subtractExact(
@@ -304,10 +299,7 @@ public class InventoryService {
         long availableQuantity = inventoryItem.getQuantityAvailable();
 
         if (requestedQuantity > availableQuantity) {
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT,
-                    "Insufficient available inventory for reservation"
-            );
+            throw new InsufficientInventoryException();
         }
 
         long newReservedQuantity;
@@ -363,10 +355,7 @@ public class InventoryService {
         long reservationQuantity = reservation.getQuantity();
 
         if (reservationQuantity > reservedQuantity) {
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT,
-                    "Reservation quantity exceeds the reserved inventory balance"
-            );
+            throw new InvalidReservationException();
         }
 
         inventoryItem.updateQuantities(
@@ -484,10 +473,7 @@ public class InventoryService {
             long requestedQuantity
     ) {
         if (requestedQuantity > availableQuantity) {
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT,
-                    "Insufficient available inventory"
-            );
+            throw new InsufficientInventoryException();
         }
     }
 

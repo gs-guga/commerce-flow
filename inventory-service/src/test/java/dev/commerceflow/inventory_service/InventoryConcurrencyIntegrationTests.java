@@ -4,11 +4,11 @@ import dev.commerceflow.inventory_service.dto.CreateInventoryMovementRequest;
 import dev.commerceflow.inventory_service.dto.CreateInventoryReservationRequest;
 import dev.commerceflow.inventory_service.entity.InventoryItem;
 import dev.commerceflow.inventory_service.enums.InventoryMovementType;
+import dev.commerceflow.inventory_service.exception.InsufficientInventoryException;
 import dev.commerceflow.inventory_service.repository.InventoryItemRepository;
 import dev.commerceflow.inventory_service.repository.InventoryMovementRepository;
 import dev.commerceflow.inventory_service.repository.InventoryReservationRepository;
 import dev.commerceflow.inventory_service.service.InventoryService;
-import jakarta.transaction.Transactional;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -86,12 +86,8 @@ class InventoryConcurrencyIntegrationTests {
                 );
 
                 return true;
-            } catch (ResponseStatusException exception) {
-                if (exception.getStatusCode().value() == 409) {
-                    return false;
-                }
-
-                throw exception;
+            } catch (InsufficientInventoryException exception) {
+                return false;
             }
         };
 

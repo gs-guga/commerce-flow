@@ -5,6 +5,7 @@ import dev.commerceflow.inventory_service.dto.CreateInventoryReservationRequest;
 import dev.commerceflow.inventory_service.entity.InventoryItem;
 import dev.commerceflow.inventory_service.entity.InventoryReservation;
 import dev.commerceflow.inventory_service.enums.InventoryReservationStatus;
+import dev.commerceflow.inventory_service.exception.InsufficientInventoryException;
 import dev.commerceflow.inventory_service.exception.InventoryReservationNotFoundException;
 import dev.commerceflow.inventory_service.repository.InventoryItemRepository;
 import dev.commerceflow.inventory_service.repository.InventoryMovementRepository;
@@ -84,15 +85,13 @@ class InventoryReservationServiceTests {
         when(inventoryItemRepository.findByProductIdForUpdate(productId))
                 .thenReturn(Optional.of(item));
 
-        ResponseStatusException exception = assertThrows(
-                ResponseStatusException.class,
+        assertThrows(
+                InsufficientInventoryException.class,
                 () -> inventoryService.createReservation(
                         productId,
                         new CreateInventoryReservationRequest(9L)
                 )
         );
-
-        assertEquals(HttpStatus.CONFLICT, exception.getStatusCode());
         assertEquals(10, item.getQuantityOnHand());
         assertEquals(2, item.getQuantityReserved());
 

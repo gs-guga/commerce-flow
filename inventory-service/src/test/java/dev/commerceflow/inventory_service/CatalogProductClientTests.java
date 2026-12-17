@@ -1,6 +1,7 @@
 
 package dev.commerceflow.inventory_service.client;
 
+import dev.commerceflow.inventory_service.exception.ProductNotFoundException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpMethod;
@@ -67,12 +68,10 @@ class CatalogProductClientTests {
                 .andExpect(method(HttpMethod.GET))
                 .andRespond(withStatus(HttpStatus.NOT_FOUND));
 
-        ResponseStatusException exception = assertThrows(
-                ResponseStatusException.class,
+        assertThrows(
+                ProductNotFoundException.class,
                 () -> catalogProductClient.validateProductExists(productId)
         );
-
-        assertEquals(HttpStatus.NOT_FOUND, exception.getStatusCode());
         mockServer.verify();
     }
 
