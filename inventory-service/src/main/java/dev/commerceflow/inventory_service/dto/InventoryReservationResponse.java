@@ -15,12 +15,19 @@ public record InventoryReservationResponse(
 
         long quantity,
 
-        @Schema(description = "Reservation status: ACTIVE or RELEASED.")
+        @Schema(
+                description = "ACTIVE, RELEASED or EXPIRED."
+        )
         InventoryReservationStatus status,
 
         Instant createdAt,
 
-        Instant updatedAt
+        Instant updatedAt,
+
+        @Schema(
+                description = "Date and time when the reservation expires."
+        )
+        Instant expiresAt
 
 ) {
 }

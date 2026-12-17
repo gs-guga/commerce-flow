@@ -22,6 +22,9 @@ import dev.commerceflow.inventory_service.exception.InvalidReservationException;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Value;
+import java.time.Duration;
+import java.time.Instant;
 
 @Service
 public class InventoryService {
@@ -30,6 +33,10 @@ public class InventoryService {
     private final InventoryMovementRepository inventoryMovementRepository;
     private final InventoryReservationRepository inventoryReservationRepository;
     private final CatalogProductClient catalogProductClient;
+
+    @Value("${inventory.reservations.ttl:PT15M}")
+    private Duration reservationTtl = Duration.ofMinutes(15);
+
 
     public InventoryService(
             InventoryItemRepository inventoryItemRepository,
@@ -78,7 +85,6 @@ public class InventoryService {
         return inventoryItemRepository.findAll(pageable)
                 .map(this::toResponse);
     }
-
 
 
     @Transactional
@@ -326,7 +332,8 @@ public class InventoryService {
         InventoryReservation reservation = new InventoryReservation(
                 productId,
                 requestedQuantity,
-                idempotencyKey
+                idempotencyKey,
+                Instant.now().plus(reservationTtl)
         );
 
         InventoryReservation savedReservation =
@@ -337,19 +344,30 @@ public class InventoryService {
 
     @Transactional
     public InventoryReservationResponse releaseReservation(UUID reservationId) {
+
         InventoryReservation reservation = inventoryReservationRepository
                 .findByIdForUpdate(reservationId)
                 .orElseThrow(() ->
                         new InventoryReservationNotFoundException(reservationId)
                 );
 
-        // Uma reserva já liberada não altera o estoque novamente.
-        if (!reservation.release()) {
+        /*
+         * Reservas RELEASED ou EXPIRED não alteram novamente o estoque.
+         */
+        if (!reservation.isActive()) {
             return toReservationResponse(reservation);
         }
 
         InventoryItem inventoryItem =
                 findInventoryItemForUpdate(reservation.getProductId());
+
+        /*
+         * Caso o prazo já tenha terminado, a liberação manual
+         * também registra EXPIRED em vez de RELEASED.
+         */
+        if (!reservation.expire(Instant.now())) {
+            reservation.release();
+        }
 
         long reservedQuantity = inventoryItem.getQuantityReserved();
         long reservationQuantity = reservation.getQuantity();
@@ -369,28 +387,6 @@ public class InventoryService {
                 inventoryReservationRepository.saveAndFlush(reservation);
 
         return toReservationResponse(savedReservation);
-    }
-
-    private long calculateNewQuantity(
-            InventoryItem inventoryItem,
-            CreateInventoryMovementRequest request
-    ) {
-        long currentQuantity = inventoryItem.getQuantityOnHand();
-        long availableQuantity = inventoryItem.getQuantityAvailable();
-
-        return switch (request.type()) {
-            case ENTRY -> calculateEntry(currentQuantity, request);
-            case EXIT -> calculateExit(
-                    currentQuantity,
-                    availableQuantity,
-                    request
-            );
-            case ADJUSTMENT -> calculateAdjustment(
-                    currentQuantity,
-                    availableQuantity,
-                    request
-            );
-        };
     }
 
     private long calculateEntry(
@@ -502,6 +498,19 @@ public class InventoryService {
                 );
     }
 
+    private void validateIdempotencyKey(String idempotencyKey) {
+        if (idempotencyKey == null
+                || idempotencyKey.isBlank()
+                || idempotencyKey.length() > 100) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Idempotency-Key must contain between 1 and 100 characters"
+            );
+        }
+    }
+
+
     private InventoryItemResponse toResponse(InventoryItem inventoryItem) {
         return new InventoryItemResponse(
                 inventoryItem.getId(),
@@ -539,18 +548,11 @@ public class InventoryService {
                 reservation.getQuantity(),
                 reservation.getStatus(),
                 reservation.getCreatedAt(),
-                reservation.getUpdatedAt()
+                reservation.getUpdatedAt(),
+                reservation.getExpiresAt()
         );
     }
-    private void validateIdempotencyKey(String idempotencyKey) {
-        if (idempotencyKey == null
-                || idempotencyKey.isBlank()
-                || idempotencyKey.length() > 100) {
 
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "Idempotency-Key must contain between 1 and 100 characters"
-            );
-        }
-    }
 }
+
+

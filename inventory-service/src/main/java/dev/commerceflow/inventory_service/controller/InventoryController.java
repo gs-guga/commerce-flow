@@ -156,10 +156,18 @@ public class InventoryController {
     @PostMapping("/reservations/{reservationId}/release")
     @Operation(
             summary = "Release inventory reservation",
-            description = "Releases an active reservation and makes its quantity available again. ADMIN only."
+            description = """
+                Releases an active reservation and returns its quantity
+                to the available inventory.
+
+                If the reservation has already expired, its status
+                remains EXPIRED and its quantity is not released twice.
+
+                ADMIN only.
+                """
     )
     @ApiResponses({
-            @ApiResponse(responseCode = "200", description = "Reservation released."),
+            @ApiResponse(responseCode = "200", description = "Reservation released or already expired."),
             @ApiResponse(responseCode = "404", description = "Reservation not found."),
             @ApiResponse(responseCode = "409", description = "Invalid reservation state."),
             @ApiResponse(responseCode = "403", description = "ADMIN role required.")
@@ -175,11 +183,19 @@ public class InventoryController {
     @Operation(
             summary = "Create inventory reservation",
             description = """
-                    Reserves available stock for a product.
-                    CUSTOMER and ADMIN.
-                    Repeated requests using the same Idempotency-Key and payload
-                    return the existing reservation.
-                    """
+                Reserves available stock for a product.
+
+                CUSTOMER and ADMIN.
+
+                Reservations expire automatically after the configured
+                TTL, which defaults to 15 minutes.
+
+                Expired reservations return their reserved quantity
+                to available inventory.
+
+                Repeated requests using the same Idempotency-Key
+                and payload return the existing reservation.
+                """
     )
     @ApiResponses({
             @ApiResponse(responseCode = "201", description = "Reservation created or reused."),

@@ -58,7 +58,8 @@ class InventoryReservationIntegrationTests {
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.productId").value(productId.toString()))
                 .andExpect(jsonPath("$.quantity").value(4))
-                .andExpect(jsonPath("$.status").value("ACTIVE"));
+                .andExpect(jsonPath("$.status").value("ACTIVE"))
+                .andExpect(jsonPath("$.expiresAt").exists());
 
         InventoryItem item = inventoryItemRepository.findByProductId(productId)
                 .orElseThrow();

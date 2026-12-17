@@ -13,6 +13,7 @@ import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.UUID;
@@ -20,6 +21,9 @@ import java.util.UUID;
 @Entity
 @Table(name = "inventory_reservations")
 public class InventoryReservation {
+
+    private static final Duration DEFAULT_TTL =
+            Duration.ofMinutes(15);
 
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
@@ -45,20 +49,46 @@ public class InventoryReservation {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
-    @Column(name = "idempotency_key", nullable = false, updatable = false, length = 100)
+    @Column(name = "expires_at", nullable = false)
+    private Instant expiresAt;
+
+    @Column(
+            name = "idempotency_key",
+            nullable = false,
+            updatable = false,
+            length = 100
+    )
     private String idempotencyKey;
 
     protected InventoryReservation() {
     }
 
     public InventoryReservation(UUID productId, long quantity) {
-        this(productId, quantity, UUID.randomUUID().toString());
+        this(
+                productId,
+                quantity,
+                UUID.randomUUID().toString()
+        );
     }
 
     public InventoryReservation(
             UUID productId,
             long quantity,
             String idempotencyKey
+    ) {
+        this(
+                productId,
+                quantity,
+                idempotencyKey,
+                Instant.now().plus(DEFAULT_TTL)
+        );
+    }
+
+    public InventoryReservation(
+            UUID productId,
+            long quantity,
+            String idempotencyKey,
+            Instant expiresAt
     ) {
         this.productId = Objects.requireNonNull(
                 productId,
@@ -71,28 +101,55 @@ public class InventoryReservation {
             );
         }
 
-        if (idempotencyKey == null || idempotencyKey.isBlank()
+        if (idempotencyKey == null
+                || idempotencyKey.isBlank()
                 || idempotencyKey.length() > 100) {
-            throw new IllegalArgumentException("Invalid idempotency key");
+
+            throw new IllegalArgumentException(
+                    "Invalid idempotency key"
+            );
         }
+
+        this.expiresAt = Objects.requireNonNull(
+                expiresAt,
+                "Expiration date must not be null"
+        );
 
         this.quantity = quantity;
         this.status = InventoryReservationStatus.ACTIVE;
         this.idempotencyKey = idempotencyKey;
     }
 
+    public boolean isActive() {
+        return status == InventoryReservationStatus.ACTIVE;
+    }
+
     public boolean release() {
-        if (status == InventoryReservationStatus.RELEASED) {
+        if (!isActive()) {
             return false;
         }
 
         status = InventoryReservationStatus.RELEASED;
+
+        return true;
+    }
+
+    public boolean expire(Instant now) {
+        Objects.requireNonNull(now, "Current time must not be null");
+
+        if (!isActive() || expiresAt.isAfter(now)) {
+            return false;
+        }
+
+        status = InventoryReservationStatus.EXPIRED;
+
         return true;
     }
 
     @PrePersist
     protected void onCreate() {
         Instant now = Instant.now();
+
         createdAt = now;
         updatedAt = now;
     }
@@ -128,6 +185,10 @@ public class InventoryReservation {
 
     public Instant getUpdatedAt() {
         return updatedAt;
+    }
+
+    public Instant getExpiresAt() {
+        return expiresAt;
     }
 
     public String getIdempotencyKey() {
