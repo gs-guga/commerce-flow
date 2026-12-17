@@ -39,6 +39,7 @@ class InventoryMovementIntegrationTests {
         inventoryItemRepository.saveAndFlush(new InventoryItem(productId, 10, 2));
 
         mockMvc.perform(post("/api/inventory/{productId}/movements", productId)
+                        .header("Idempotency-Key", UUID.randomUUID().toString())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -76,6 +77,7 @@ class InventoryMovementIntegrationTests {
         inventoryItemRepository.saveAndFlush(new InventoryItem(productId, 10, 7));
 
         mockMvc.perform(post("/api/inventory/{productId}/movements", productId)
+                        .header("Idempotency-Key", UUID.randomUUID().toString())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -109,6 +111,7 @@ class InventoryMovementIntegrationTests {
         inventoryItemRepository.saveAndFlush(new InventoryItem(productId, 10, 4));
 
         mockMvc.perform(post("/api/inventory/{productId}/movements", productId)
+                        .header("Idempotency-Key", UUID.randomUUID().toString())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -137,6 +140,7 @@ class InventoryMovementIntegrationTests {
         inventoryItemRepository.saveAndFlush(new InventoryItem(productId, 10, 0));
 
         mockMvc.perform(post("/api/inventory/{productId}/movements", productId)
+                        .header("Idempotency-Key", UUID.randomUUID().toString())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                         {
@@ -162,6 +166,7 @@ class InventoryMovementIntegrationTests {
         inventoryItemRepository.saveAndFlush(new InventoryItem(productId, 10, 3));
 
         mockMvc.perform(post("/api/inventory/{productId}/movements", productId)
+                        .header("Idempotency-Key", UUID.randomUUID().toString())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                             {
@@ -187,6 +192,7 @@ class InventoryMovementIntegrationTests {
         inventoryItemRepository.saveAndFlush(new InventoryItem(productId, 10, 3));
 
         mockMvc.perform(post("/api/inventory/{productId}/movements", productId)
+                        .header("Idempotency-Key", UUID.randomUUID().toString())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                             {

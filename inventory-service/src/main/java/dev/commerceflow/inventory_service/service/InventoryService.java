@@ -18,6 +18,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.util.Objects;
 import java.util.UUID;
 
 @Service
@@ -72,10 +73,41 @@ public class InventoryService {
             UUID productId,
             CreateInventoryMovementRequest request
     ) {
+        return createMovement(productId, request, UUID.randomUUID().toString());
+    }
+
+    @Transactional
+    public InventoryMovementResponse createMovement(
+            UUID productId,
+            CreateInventoryMovementRequest request,
+            String idempotencyKey
+    ) {
+        validateIdempotencyKey(idempotencyKey);
+
         InventoryItem inventoryItem = findInventoryItemForUpdate(productId);
 
-        long quantity = request.quantity();
-        validateQuantity(quantity);
+        validateQuantity(request.quantity());
+
+        InventoryMovement existingMovement = inventoryMovementRepository
+                .findByProductIdAndIdempotencyKey(productId, idempotencyKey)
+                .orElse(null);
+
+        if (existingMovement != null) {
+            boolean sameRequest =
+                    existingMovement.getType() == request.type()
+                            && existingMovement.getAdjustmentDirection() == request.adjustmentDirection()
+                            && existingMovement.getQuantity() == request.quantity()
+                            && Objects.equals(existingMovement.getReason(), request.reason());
+
+            if (!sameRequest) {
+                throw new ResponseStatusException(
+                        HttpStatus.CONFLICT,
+                        "Idempotency key was already used with a different request"
+                );
+            }
+
+            return toMovementResponse(existingMovement);
+        }
 
         long previousQuantity = inventoryItem.getQuantityOnHand();
         long newQuantity = calculateNewQuantity(inventoryItem, request);
@@ -91,10 +123,11 @@ public class InventoryService {
                 productId,
                 request.type(),
                 request.adjustmentDirection(),
-                quantity,
+                request.quantity(),
                 previousQuantity,
                 newQuantity,
-                request.reason()
+                request.reason(),
+                idempotencyKey
         );
 
         InventoryMovement savedMovement =
@@ -120,9 +153,38 @@ public class InventoryService {
             UUID productId,
             CreateInventoryReservationRequest request
     ) {
+        return createReservation(
+                productId,
+                request,
+                UUID.randomUUID().toString()
+        );
+    }
+
+    @Transactional
+    public InventoryReservationResponse createReservation(
+            UUID productId,
+            CreateInventoryReservationRequest request,
+            String idempotencyKey
+    ) {
+        validateIdempotencyKey(idempotencyKey);
         validateReservationQuantity(request.quantity());
 
         InventoryItem inventoryItem = findInventoryItemForUpdate(productId);
+
+        InventoryReservation existingReservation = inventoryReservationRepository
+                .findByProductIdAndIdempotencyKey(productId, idempotencyKey)
+                .orElse(null);
+
+        if (existingReservation != null) {
+            if (existingReservation.getQuantity() != request.quantity()) {
+                throw new ResponseStatusException(
+                        HttpStatus.CONFLICT,
+                        "Idempotency key was already used with a different request"
+                );
+            }
+
+            return toReservationResponse(existingReservation);
+        }
 
         long requestedQuantity = request.quantity();
         long availableQuantity = inventoryItem.getQuantityAvailable();
@@ -155,8 +217,11 @@ public class InventoryService {
 
         inventoryItemRepository.saveAndFlush(inventoryItem);
 
-        InventoryReservation reservation =
-                new InventoryReservation(productId, requestedQuantity);
+        InventoryReservation reservation = new InventoryReservation(
+                productId,
+                requestedQuantity,
+                idempotencyKey
+        );
 
         InventoryReservation savedReservation =
                 inventoryReservationRepository.saveAndFlush(reservation);
@@ -376,5 +441,16 @@ public class InventoryService {
                 reservation.getCreatedAt(),
                 reservation.getUpdatedAt()
         );
+    }
+    private void validateIdempotencyKey(String idempotencyKey) {
+        if (idempotencyKey == null
+                || idempotencyKey.isBlank()
+                || idempotencyKey.length() > 100) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Idempotency-Key must contain between 1 and 100 characters"
+            );
+        }
     }
 }

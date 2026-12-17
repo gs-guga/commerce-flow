@@ -94,7 +94,8 @@ class InventoryReservationServiceTests {
         assertEquals(10, item.getQuantityOnHand());
         assertEquals(2, item.getQuantityReserved());
 
-        verifyNoInteractions(inventoryReservationRepository);
+        verify(inventoryReservationRepository)
+                .findByProductIdAndIdempotencyKey(any(), any());
     }
 
     @Test

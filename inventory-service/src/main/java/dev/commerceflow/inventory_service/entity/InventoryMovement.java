@@ -59,6 +59,9 @@ public class InventoryMovement {
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
+    @Column(name = "idempotency_key", nullable = false, updatable = false, length = 100)
+    private String idempotencyKey;
+
     protected InventoryMovement() {
     }
 
@@ -70,6 +73,28 @@ public class InventoryMovement {
             long previousQuantityOnHand,
             long newQuantityOnHand,
             String reason
+    ) {
+        this(
+                productId,
+                type,
+                adjustmentDirection,
+                quantity,
+                previousQuantityOnHand,
+                newQuantityOnHand,
+                reason,
+                UUID.randomUUID().toString()
+        );
+    }
+
+    public InventoryMovement(
+            UUID productId,
+            InventoryMovementType type,
+            InventoryAdjustmentDirection adjustmentDirection,
+            long quantity,
+            long previousQuantityOnHand,
+            long newQuantityOnHand,
+            String reason,
+            String idempotencyKey
     ) {
         this.productId = Objects.requireNonNull(productId);
         this.type = Objects.requireNonNull(type);
@@ -93,7 +118,14 @@ public class InventoryMovement {
         }
 
         if (reason == null || reason.isBlank() || reason.length() > 255) {
-            throw new IllegalArgumentException("Reason must contain between 1 and 255 characters");
+            throw new IllegalArgumentException(
+                    "Reason must contain between 1 and 255 characters"
+            );
+        }
+
+        if (idempotencyKey == null || idempotencyKey.isBlank()
+                || idempotencyKey.length() > 100) {
+            throw new IllegalArgumentException("Invalid idempotency key");
         }
 
         this.adjustmentDirection = adjustmentDirection;
@@ -101,6 +133,7 @@ public class InventoryMovement {
         this.previousQuantityOnHand = previousQuantityOnHand;
         this.newQuantityOnHand = newQuantityOnHand;
         this.reason = reason;
+        this.idempotencyKey = idempotencyKey;
     }
 
     @PrePersist
@@ -144,5 +177,9 @@ public class InventoryMovement {
 
     public Instant getCreatedAt() {
         return createdAt;
+    }
+
+    public String getIdempotencyKey() {
+        return idempotencyKey;
     }
 }

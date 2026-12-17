@@ -22,4 +22,10 @@ public interface InventoryReservationRepository
     Optional<InventoryReservation> findByIdForUpdate(
             @Param("reservationId") UUID reservationId
     );
+    Optional<InventoryReservation> findByProductIdAndIdempotencyKey(
+            UUID productId,
+            String idempotencyKey
+    );
+
+    void deleteAllByProductId(UUID productId);
 }

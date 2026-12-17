@@ -8,13 +8,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.ResponseStatus;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 
 import java.util.UUID;
 
@@ -54,15 +48,6 @@ public class InventoryController {
         return inventoryService.createInventoryItem(request);
     }
 
-    @PostMapping("/{productId}/movements")
-    @ResponseStatus(HttpStatus.CREATED)
-    public InventoryMovementResponse createMovement(
-            @PathVariable UUID productId,
-            @Valid @RequestBody CreateInventoryMovementRequest request
-    ) {
-        return inventoryService.createMovement(productId, request);
-    }
-
     @GetMapping("/{productId}/movements")
     public Page<InventoryMovementResponse> findMovements(
             @PathVariable UUID productId,
@@ -71,13 +56,18 @@ public class InventoryController {
         return inventoryService.findMovements(productId, pageable);
     }
 
-    @PostMapping("/{productId}/reservations")
+    @PostMapping("/{productId}/movements")
     @ResponseStatus(HttpStatus.CREATED)
-    public InventoryReservationResponse createReservation(
+    public InventoryMovementResponse createMovement(
             @PathVariable UUID productId,
-            @Valid @RequestBody CreateInventoryReservationRequest request
+            @RequestHeader("Idempotency-Key") String idempotencyKey,
+            @Valid @RequestBody CreateInventoryMovementRequest request
     ) {
-        return inventoryService.createReservation(productId, request);
+        return inventoryService.createMovement(
+                productId,
+                request,
+                idempotencyKey
+        );
     }
 
     @PostMapping("/reservations/{reservationId}/release")
@@ -85,5 +75,19 @@ public class InventoryController {
             @PathVariable UUID reservationId
     ) {
         return inventoryService.releaseReservation(reservationId);
+    }
+
+    @PostMapping("/{productId}/reservations")
+    @ResponseStatus(HttpStatus.CREATED)
+    public InventoryReservationResponse createReservation(
+            @PathVariable UUID productId,
+            @RequestHeader("Idempotency-Key") String idempotencyKey,
+            @Valid @RequestBody CreateInventoryReservationRequest request
+    ) {
+        return inventoryService.createReservation(
+                productId,
+                request,
+                idempotencyKey
+        );
     }
 }

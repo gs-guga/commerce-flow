@@ -45,10 +45,21 @@ public class InventoryReservation {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
+    @Column(name = "idempotency_key", nullable = false, updatable = false, length = 100)
+    private String idempotencyKey;
+
     protected InventoryReservation() {
     }
 
     public InventoryReservation(UUID productId, long quantity) {
+        this(productId, quantity, UUID.randomUUID().toString());
+    }
+
+    public InventoryReservation(
+            UUID productId,
+            long quantity,
+            String idempotencyKey
+    ) {
         this.productId = Objects.requireNonNull(
                 productId,
                 "Product ID must not be null"
@@ -60,8 +71,14 @@ public class InventoryReservation {
             );
         }
 
+        if (idempotencyKey == null || idempotencyKey.isBlank()
+                || idempotencyKey.length() > 100) {
+            throw new IllegalArgumentException("Invalid idempotency key");
+        }
+
         this.quantity = quantity;
         this.status = InventoryReservationStatus.ACTIVE;
+        this.idempotencyKey = idempotencyKey;
     }
 
     public boolean release() {
@@ -111,5 +128,9 @@ public class InventoryReservation {
 
     public Instant getUpdatedAt() {
         return updatedAt;
+    }
+
+    public String getIdempotencyKey() {
+        return idempotencyKey;
     }
 }
