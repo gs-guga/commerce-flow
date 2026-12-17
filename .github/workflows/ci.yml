@@ -6,6 +6,7 @@ on:
     paths:
       - "catalog-service/**"
       - "identity-service/**"
+      - "inventory-service/**"
       - "api-gateway/**"
       - "pom.xml"
       - ".mvn/**"
@@ -16,6 +17,7 @@ on:
     paths:
       - "catalog-service/**"
       - "identity-service/**"
+      - "inventory-service/**"
       - "api-gateway/**"
       - "pom.xml"
       - ".mvn/**"
@@ -142,3 +144,51 @@ jobs:
       - name: Build Docker image
         working-directory: api-gateway
         run: docker build -t commerce-flow-api-gateway:ci .
+
+
+  inventory-service:
+    name: Inventory Service - Build and Test
+    runs-on: ubuntu-latest
+
+    env:
+      POSTGRES_DB: commerce_inventory
+      POSTGRES_USER: inventory_user
+      POSTGRES_PASSWORD: inventory_password
+      POSTGRES_PORT: 5432
+      JWT_SECRET: +tfoGT455Gc+H+XdZMPm0fD7SyeGug7bwCi5OpoTBN4=
+
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: commerce_inventory
+          POSTGRES_USER: inventory_user
+          POSTGRES_PASSWORD: inventory_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U inventory_user -d commerce_inventory"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+
+      - name: Run tests and verify
+        working-directory: inventory-service
+        run: |
+          chmod +x mvnw
+          ./mvnw -B clean verify
+
+      - name: Build Docker image
+        working-directory: inventory-service
+        run: docker build -t commerce-flow-inventory-service:ci .
