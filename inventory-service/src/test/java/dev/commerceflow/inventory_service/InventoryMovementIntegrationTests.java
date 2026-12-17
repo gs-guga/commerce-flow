@@ -5,7 +5,7 @@ import dev.commerceflow.inventory_service.repository.InventoryItemRepository;
 import dev.commerceflow.inventory_service.repository.InventoryMovementRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
+
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.security.test.context.support.WithMockUser;
@@ -23,7 +23,7 @@ import dev.commerceflow.inventory_service.client.CatalogProductClient;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 
-@SpringBootTest
+@InventoryIntegrationTest
 @AutoConfigureMockMvc
 @Transactional
 @WithMockUser(roles = "ADMIN")

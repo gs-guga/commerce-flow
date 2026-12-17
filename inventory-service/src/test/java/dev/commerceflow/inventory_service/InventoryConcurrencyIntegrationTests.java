@@ -12,7 +12,6 @@ import dev.commerceflow.inventory_service.service.InventoryService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
@@ -30,7 +29,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import dev.commerceflow.inventory_service.client.CatalogProductClient;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
-@SpringBootTest
+@InventoryIntegrationTest
 class InventoryConcurrencyIntegrationTests {
 
     @MockitoBean
