@@ -8,7 +8,6 @@ on:
       - "identity-service/**"
       - "inventory-service/**"
       - "api-gateway/**"
-      - "pom.xml"
       - ".mvn/**"
       - ".github/workflows/**"
 
@@ -19,20 +18,24 @@ on:
       - "identity-service/**"
       - "inventory-service/**"
       - "api-gateway/**"
-      - "pom.xml"
       - ".mvn/**"
       - ".github/workflows/**"
 
+permissions:
+  contents: read
+
 jobs:
+
   catalog-service:
     name: Catalog Service - Build and Test
     runs-on: ubuntu-latest
+    timeout-minutes: 20
 
     env:
       POSTGRES_DB: commerce_catalog
       POSTGRES_USER: commerce_user
       POSTGRES_PASSWORD: commerce_password
-      POSTGRES_PORT: 5432
+      POSTGRES_PORT: "5432"
 
     services:
       postgres:
@@ -67,6 +70,7 @@ jobs:
           ./mvnw -B clean verify
 
       - name: Build Docker image
+        if: success()
         working-directory: catalog-service
         run: docker build -t commerce-flow-catalog-service:ci .
 
@@ -74,14 +78,15 @@ jobs:
   identity-service:
     name: Identity Service - Build and Test
     runs-on: ubuntu-latest
+    timeout-minutes: 20
 
     env:
       POSTGRES_DB: commerce_identity
       POSTGRES_USER: identity_user
       POSTGRES_PASSWORD: identity_password
-      POSTGRES_PORT: 5432
+      POSTGRES_PORT: "5432"
       JWT_SECRET: +tfoGT455Gc+H+XdZMPm0fD7SyeGug7bwCi5OpoTBN4=
-      JWT_EXPIRATION: 900
+      JWT_EXPIRATION: "900"
 
     services:
       postgres:
@@ -116,6 +121,7 @@ jobs:
           ./mvnw -B clean verify
 
       - name: Build Docker image
+        if: success()
         working-directory: identity-service
         run: docker build -t commerce-flow-identity-service:ci .
 
@@ -123,6 +129,7 @@ jobs:
   api-gateway:
     name: API Gateway - Build and Test
     runs-on: ubuntu-latest
+    timeout-minutes: 20
 
     steps:
       - name: Checkout repository
@@ -142,6 +149,7 @@ jobs:
           ./mvnw -B clean verify
 
       - name: Build Docker image
+        if: success()
         working-directory: api-gateway
         run: docker build -t commerce-flow-api-gateway:ci .
 
@@ -149,13 +157,15 @@ jobs:
   inventory-service:
     name: Inventory Service - Build and Test
     runs-on: ubuntu-latest
+    timeout-minutes: 25
 
     env:
       POSTGRES_DB: commerce_inventory
       POSTGRES_USER: inventory_user
       POSTGRES_PASSWORD: inventory_password
-      POSTGRES_PORT: 5432
+      POSTGRES_PORT: "5432"
       JWT_SECRET: +tfoGT455Gc+H+XdZMPm0fD7SyeGug7bwCi5OpoTBN4=
+      INVENTORY_TESTCONTAINERS_ENABLED: "false"
 
     services:
       postgres:
@@ -183,12 +193,13 @@ jobs:
           java-version: "21"
           cache: maven
 
-      - name: Run tests and verify
+      - name: Inventory Service - Clean Verify
         working-directory: inventory-service
         run: |
           chmod +x mvnw
           ./mvnw -B clean verify
 
-      - name: Build Docker image
+      - name: Build Inventory Service Docker image
+        if: success()
         working-directory: inventory-service
         run: docker build -t commerce-flow-inventory-service:ci .
