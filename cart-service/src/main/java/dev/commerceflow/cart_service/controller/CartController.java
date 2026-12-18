@@ -1,9 +1,14 @@
 package dev.commerceflow.cart_service.controller;
 
+import dev.commerceflow.cart_service.dto.AddCartItemRequest;
 import dev.commerceflow.cart_service.dto.CartResponse;
+import dev.commerceflow.cart_service.dto.UpdateCartItemRequest;
 import dev.commerceflow.cart_service.exception.InvalidUserIdentityException;
+import dev.commerceflow.cart_service.service.CartItemManagementService;
 import dev.commerceflow.cart_service.service.CartLifecycleService;
 import dev.commerceflow.cart_service.service.CartOperationResult;
+
+import jakarta.validation.Valid;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -19,16 +24,20 @@ import java.util.UUID;
 public class CartController {
 
     private final CartLifecycleService cartLifecycleService;
+    private final CartItemManagementService cartItemManagementService;
 
-    public CartController(CartLifecycleService cartLifecycleService) {
+    public CartController(
+            CartLifecycleService cartLifecycleService,
+            CartItemManagementService cartItemManagementService
+    ) {
         this.cartLifecycleService = cartLifecycleService;
+        this.cartItemManagementService = cartItemManagementService;
     }
 
     @PostMapping
     public ResponseEntity<CartResponse> createOrGetActiveCart(
             @AuthenticationPrincipal Jwt jwt
     ) {
-
         UUID userId = getAuthenticatedUserId(jwt);
 
         CartOperationResult result =
@@ -45,7 +54,6 @@ public class CartController {
     public ResponseEntity<CartResponse> getActiveCart(
             @AuthenticationPrincipal Jwt jwt
     ) {
-
         UUID userId = getAuthenticatedUserId(jwt);
 
         return ResponseEntity.ok(
@@ -57,7 +65,6 @@ public class CartController {
     public ResponseEntity<CartResponse> completeActiveCart(
             @AuthenticationPrincipal Jwt jwt
     ) {
-
         UUID userId = getAuthenticatedUserId(jwt);
 
         return ResponseEntity.ok(
@@ -69,11 +76,65 @@ public class CartController {
     public ResponseEntity<List<CartResponse>> getCompletedCarts(
             @AuthenticationPrincipal Jwt jwt
     ) {
-
         UUID userId = getAuthenticatedUserId(jwt);
 
         return ResponseEntity.ok(
                 cartLifecycleService.getCompletedCarts(userId)
+        );
+    }
+
+    @PostMapping("/active/items")
+    public ResponseEntity<CartResponse> addItem(
+            @AuthenticationPrincipal Jwt jwt,
+            @Valid @RequestBody AddCartItemRequest request
+    ) {
+        UUID userId = getAuthenticatedUserId(jwt);
+
+        return ResponseEntity.ok(
+                cartItemManagementService.addItem(userId, request)
+        );
+    }
+
+    @PutMapping("/active/items/{productId}")
+    public ResponseEntity<CartResponse> updateItemQuantity(
+            @AuthenticationPrincipal Jwt jwt,
+            @PathVariable UUID productId,
+            @Valid @RequestBody UpdateCartItemRequest request
+    ) {
+        UUID userId = getAuthenticatedUserId(jwt);
+
+        return ResponseEntity.ok(
+                cartItemManagementService.updateItemQuantity(
+                        userId,
+                        productId,
+                        request
+                )
+        );
+    }
+
+    @DeleteMapping("/active/items/{productId}")
+    public ResponseEntity<CartResponse> removeItem(
+            @AuthenticationPrincipal Jwt jwt,
+            @PathVariable UUID productId
+    ) {
+        UUID userId = getAuthenticatedUserId(jwt);
+
+        return ResponseEntity.ok(
+                cartItemManagementService.removeItem(
+                        userId,
+                        productId
+                )
+        );
+    }
+
+    @DeleteMapping("/active/items")
+    public ResponseEntity<CartResponse> clearItems(
+            @AuthenticationPrincipal Jwt jwt
+    ) {
+        UUID userId = getAuthenticatedUserId(jwt);
+
+        return ResponseEntity.ok(
+                cartItemManagementService.clearItems(userId)
         );
     }
 

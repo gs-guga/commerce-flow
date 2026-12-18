@@ -3,7 +3,10 @@ package dev.commerceflow.cart_service.repository;
 import dev.commerceflow.cart_service.entity.Cart;
 import dev.commerceflow.cart_service.enums.CartStatus;
 
+import jakarta.persistence.LockModeType;
+
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -22,6 +25,18 @@ public interface CartRepository extends JpaRepository<Cart, UUID> {
     List<Cart> findAllByUserIdAndStatusOrderByUpdatedAtDesc(
             UUID userId,
             CartStatus status
+    );
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            SELECT cart
+            FROM Cart cart
+            WHERE cart.userId = :userId
+            AND cart.status = :status
+            """)
+    Optional<Cart> findByUserIdAndStatusForUpdate(
+            @Param("userId") UUID userId,
+            @Param("status") CartStatus status
     );
 
     @Modifying

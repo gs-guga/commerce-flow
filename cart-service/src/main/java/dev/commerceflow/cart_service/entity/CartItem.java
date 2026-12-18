@@ -54,7 +54,32 @@ public class CartItem {
                 "productId must not be null"
         );
 
+        updateQuantity(quantity);
+    }
+
+    public void updateQuantity(int quantity) {
+        validatePositiveQuantity(quantity);
         this.quantity = quantity;
+    }
+
+    public void increaseQuantity(int additionalQuantity) {
+        validatePositiveQuantity(additionalQuantity);
+
+        if (additionalQuantity > Integer.MAX_VALUE - quantity) {
+            throw new IllegalArgumentException(
+                    "Cart item quantity exceeds the supported limit"
+            );
+        }
+
+        this.quantity += additionalQuantity;
+    }
+
+    private void validatePositiveQuantity(int quantity) {
+        if (quantity <= 0) {
+            throw new IllegalArgumentException(
+                    "Quantity must be greater than zero"
+            );
+        }
     }
 
     @PrePersist
