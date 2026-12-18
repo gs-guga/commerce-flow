@@ -225,5 +225,5 @@ jobs:
       - name: Cart Service - Clean Verify
         working-directory: cart-service
         run: |
-          chmod +x mvnw
-          ./mvnw -B clean verify
+          mvn -version
+          mvn -B clean verify
