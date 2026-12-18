@@ -7,6 +7,7 @@ on:
       - "catalog-service/**"
       - "identity-service/**"
       - "inventory-service/**"
+      - "cart-service/**"
       - "api-gateway/**"
       - ".mvn/**"
       - ".github/workflows/**"
@@ -17,6 +18,7 @@ on:
       - "catalog-service/**"
       - "identity-service/**"
       - "inventory-service/**"
+      - "cart-service/**"
       - "api-gateway/**"
       - ".mvn/**"
       - ".github/workflows/**"
@@ -203,3 +205,25 @@ jobs:
         if: success()
         working-directory: inventory-service
         run: docker build -t commerce-flow-inventory-service:ci .
+
+  cart-service:
+    name: Cart Service - Build and Test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+
+      - name: Cart Service - Clean Verify
+        working-directory: cart-service
+        run: |
+          chmod +x mvnw
+          ./mvnw -B clean verify

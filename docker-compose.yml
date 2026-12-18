@@ -99,8 +99,23 @@ services:
         condition: service_healthy
       catalog-service:
         condition: service_started
+  cart-postgres:
+    image: postgres:17
+    container_name: commerce-cart-db
+    env_file:
+      - ./cart-service/.env
+    ports:
+      - "5437:5432"
+    volumes:
+      - cart_data:/var/lib/postgresql/data
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U cart_user -d commerce_cart" ]
+      interval: 5s
+      timeout: 5s
+      retries: 10
 
 volumes:
   catalog_data:
   identity_data:
   inventory_data:
+  cart_data:
