@@ -1,6 +1,7 @@
 package dev.commerceflow.cart_service.repository;
 
 import dev.commerceflow.cart_service.entity.CartItem;
+
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.util.List;
@@ -21,4 +22,6 @@ public interface CartItemRepository
             UUID cartId,
             UUID productId
     );
+
+    boolean existsByCart_Id(UUID cartId);
 }

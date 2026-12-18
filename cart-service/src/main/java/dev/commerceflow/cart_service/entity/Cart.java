@@ -1,7 +1,11 @@
 package dev.commerceflow.cart_service.entity;
 
+import dev.commerceflow.cart_service.enums.CartStatus;
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -24,6 +28,10 @@ public class Cart {
     @Column(name = "user_id", nullable = false)
     private UUID userId;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "status", nullable = false, length = 20)
+    private CartStatus status;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -38,6 +46,18 @@ public class Cart {
                 userId,
                 "userId must not be null"
         );
+
+        this.status = CartStatus.ACTIVE;
+    }
+
+    public void complete() {
+        if (status != CartStatus.ACTIVE) {
+            throw new IllegalStateException(
+                    "Only active carts can be completed"
+            );
+        }
+
+        status = CartStatus.COMPLETED;
     }
 
     @PrePersist
@@ -59,6 +79,10 @@ public class Cart {
 
     public UUID getUserId() {
         return userId;
+    }
+
+    public CartStatus getStatus() {
+        return status;
     }
 
     public Instant getCreatedAt() {

@@ -2,6 +2,7 @@ package dev.commerceflow.cart_service;
 
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.test.context.TestPropertySource;
 
 import java.lang.annotation.Documented;
 import java.lang.annotation.ElementType;
@@ -16,5 +17,8 @@ import java.lang.annotation.Target;
 @Target(ElementType.TYPE)
 @SpringBootTest
 @Import(PostgresTestConfiguration.class)
+@TestPropertySource(properties = {
+        "jwt.secret=dGVzdC1jb21tZXJjZWZsb3ctaW52ZW50b3J5LWp3dC1zZWNyZXQta2V5LTIwMjY="
+})
 public @interface CartIntegrationTest {
 }
