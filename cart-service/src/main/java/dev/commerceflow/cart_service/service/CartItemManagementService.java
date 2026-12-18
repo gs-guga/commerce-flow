@@ -1,5 +1,7 @@
 package dev.commerceflow.cart_service.service;
 
+import dev.commerceflow.cart_service.client.CatalogProductClient;
+import dev.commerceflow.cart_service.client.CatalogProductResponse;
 import dev.commerceflow.cart_service.dto.AddCartItemRequest;
 import dev.commerceflow.cart_service.dto.CartResponse;
 import dev.commerceflow.cart_service.dto.UpdateCartItemRequest;
@@ -25,15 +27,18 @@ public class CartItemManagementService {
     private final CartRepository cartRepository;
     private final CartItemRepository cartItemRepository;
     private final CartResponseMapper cartResponseMapper;
+    private final CatalogProductClient catalogProductClient;
 
     public CartItemManagementService(
             CartRepository cartRepository,
             CartItemRepository cartItemRepository,
-            CartResponseMapper cartResponseMapper
+            CartResponseMapper cartResponseMapper,
+            CatalogProductClient catalogProductClient
     ) {
         this.cartRepository = cartRepository;
         this.cartItemRepository = cartItemRepository;
         this.cartResponseMapper = cartResponseMapper;
+        this.catalogProductClient = catalogProductClient;
     }
 
     @Transactional
@@ -41,25 +46,48 @@ public class CartItemManagementService {
             UUID userId,
             AddCartItemRequest request
     ) {
+        // Preserva o comportamento de 404 quando o usuário não possui
+        // carrinho ativo, sem chamar o Catalog desnecessariamente.
+        cartRepository.findByUserIdAndStatus(
+                userId,
+                CartStatus.ACTIVE
+        ).orElseThrow(ActiveCartNotFoundException::new);
+
+        // Consulta os dados atuais do produto antes de persistir o item.
+        CatalogProductResponse product =
+                catalogProductClient.getProduct(request.productId());
+
         Cart cart = findActiveCartForUpdate(userId);
 
         CartItem item = cartItemRepository
                 .findByCart_IdAndProductId(
                         cart.getId(),
-                        request.productId()
+                        product.id()
                 )
                 .orElse(null);
 
         if (item == null) {
+
             item = new CartItem(
                     cart,
-                    request.productId(),
+                    product.id(),
+                    product.sku(),
+                    product.name(),
+                    product.price(),
                     request.quantity()
             );
+
         } else {
+
             if (request.quantity() > Integer.MAX_VALUE - item.getQuantity()) {
                 throw new CartQuantityLimitExceededException();
             }
+
+            item.updateProductSnapshot(
+                    product.sku(),
+                    product.name(),
+                    product.price()
+            );
 
             item.increaseQuantity(request.quantity());
         }

@@ -45,6 +45,9 @@ public class CartResponseMapper {
         return new CartItemResponse(
                 item.getId(),
                 item.getProductId(),
+                item.getProductSku(),
+                item.getProductName(),
+                item.getUnitPrice(),
                 item.getQuantity(),
                 item.getCreatedAt(),
                 item.getUpdatedAt()

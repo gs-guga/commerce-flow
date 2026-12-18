@@ -1,25 +1,36 @@
 package dev.commerceflow.cart_service;
 
+import dev.commerceflow.cart_service.client.CatalogProductClient;
+import dev.commerceflow.cart_service.client.CatalogProductResponse;
 import dev.commerceflow.cart_service.entity.Cart;
 import dev.commerceflow.cart_service.entity.CartItem;
 import dev.commerceflow.cart_service.enums.CartStatus;
+import dev.commerceflow.cart_service.exception.CatalogProductNotFoundException;
 import dev.commerceflow.cart_service.repository.CartItemRepository;
 import dev.commerceflow.cart_service.repository.CartRepository;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.when;
 
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -42,6 +53,28 @@ class CartItemManagementIntegrationTests {
     @Autowired
     private CartItemRepository cartItemRepository;
 
+    @MockitoBean
+    private CatalogProductClient catalogProductClient;
+
+    @BeforeEach
+    void configureCatalogMock() {
+
+        lenient()
+                .when(catalogProductClient.getProduct(any(UUID.class)))
+                .thenAnswer(invocation -> {
+
+                    UUID productId = invocation.getArgument(0);
+
+                    return new CatalogProductResponse(
+                            productId,
+                            "CF-TEST-001",
+                            "Produto de Teste",
+                            new BigDecimal("29.90"),
+                            true
+                    );
+                });
+    }
+
     @Test
     void shouldAddItemToActiveCart() throws Exception {
 
@@ -60,7 +93,20 @@ class CartItemManagementIntegrationTests {
                 .andExpect(jsonPath("$.items.length()").value(1))
                 .andExpect(jsonPath("$.items[0].productId")
                         .value(productId.toString()))
+                .andExpect(jsonPath("$.items[0].productSku")
+                        .value("CF-TEST-001"))
+                .andExpect(jsonPath("$.items[0].productName")
+                        .value("Produto de Teste"))
+                .andExpect(jsonPath("$.items[0].unitPrice").value(29.90))
                 .andExpect(jsonPath("$.items[0].quantity").value(2));
+
+        CartItem savedItem = cartItemRepository
+                .findByCart_IdAndProductId(cart.getId(), productId)
+                .orElseThrow();
+
+        assertEquals("CF-TEST-001", savedItem.getProductSku());
+        assertEquals("Produto de Teste", savedItem.getProductName());
+        assertEquals(new BigDecimal("29.90"), savedItem.getUnitPrice());
     }
 
     @Test
@@ -93,6 +139,86 @@ class CartItemManagementIntegrationTests {
 
         assertEquals(1, items.size());
         assertEquals(5, items.getFirst().getQuantity());
+    }
+
+    @Test
+    void shouldRefreshProductSnapshotWhenAddingSameProductAgain()
+            throws Exception {
+
+        UUID userId = UUID.randomUUID();
+        UUID productId = UUID.randomUUID();
+
+        Cart cart = createActiveCart(userId);
+
+        when(catalogProductClient.getProduct(productId))
+                .thenReturn(new CatalogProductResponse(
+                        productId,
+                        "CF-OLD-001",
+                        "Nome Antigo",
+                        new BigDecimal("29.90"),
+                        true
+                ))
+                .thenReturn(new CatalogProductResponse(
+                        productId,
+                        "CF-NEW-001",
+                        "Nome Atualizado",
+                        new BigDecimal("34.90"),
+                        true
+                ));
+
+        mockMvc.perform(post("/api/cart/active/items")
+                        .with(authenticatedAs(userId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(addItemRequest(productId, 1)))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(post("/api/cart/active/items")
+                        .with(authenticatedAs(userId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(addItemRequest(productId, 2)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].quantity").value(3))
+                .andExpect(jsonPath("$.items[0].productSku")
+                        .value("CF-NEW-001"))
+                .andExpect(jsonPath("$.items[0].productName")
+                        .value("Nome Atualizado"))
+                .andExpect(jsonPath("$.items[0].unitPrice").value(34.90));
+
+        CartItem item = cartItemRepository
+                .findByCart_IdAndProductId(cart.getId(), productId)
+                .orElseThrow();
+
+        assertEquals(3, item.getQuantity());
+        assertEquals("CF-NEW-001", item.getProductSku());
+        assertEquals("Nome Atualizado", item.getProductName());
+        assertEquals(new BigDecimal("34.90"), item.getUnitPrice());
+    }
+
+    @Test
+    void shouldReturnNotFoundWhenCatalogProductDoesNotExist()
+            throws Exception {
+
+        UUID userId = UUID.randomUUID();
+        UUID productId = UUID.randomUUID();
+
+        Cart cart = createActiveCart(userId);
+
+        when(catalogProductClient.getProduct(productId))
+                .thenThrow(
+                        new CatalogProductNotFoundException(productId)
+                );
+
+        mockMvc.perform(post("/api/cart/active/items")
+                        .with(authenticatedAs(userId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(addItemRequest(productId, 1)))
+                .andExpect(status().isNotFound());
+
+        assertTrue(
+                cartItemRepository
+                        .findAllByCart_IdOrderByCreatedAtAsc(cart.getId())
+                        .isEmpty()
+        );
     }
 
     @Test
@@ -181,9 +307,7 @@ class CartItemManagementIntegrationTests {
                         .content(addItemRequest(productId, -2)))
                 .andExpect(status().isBadRequest());
 
-        assertTrue(
-                cartItemRepository.findAll().isEmpty()
-        );
+        assertTrue(cartItemRepository.findAll().isEmpty());
     }
 
     @Test

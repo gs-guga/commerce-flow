@@ -12,6 +12,7 @@ import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.UUID;
@@ -31,6 +32,15 @@ public class CartItem {
     @Column(name = "product_id", nullable = false)
     private UUID productId;
 
+    @Column(name = "product_sku", length = 50)
+    private String productSku;
+
+    @Column(name = "product_name", length = 150)
+    private String productName;
+
+    @Column(name = "unit_price", precision = 19, scale = 2)
+    private BigDecimal unitPrice;
+
     @Column(name = "quantity", nullable = false)
     private int quantity;
 
@@ -43,7 +53,22 @@ public class CartItem {
     protected CartItem() {
     }
 
+    /*
+     * Constructor mantido para criação de registros de teste
+     * e compatibilidade com dados sem snapshot.
+     */
     public CartItem(Cart cart, UUID productId, int quantity) {
+        this(cart, productId, null, null, null, quantity);
+    }
+
+    public CartItem(
+            Cart cart,
+            UUID productId,
+            String productSku,
+            String productName,
+            BigDecimal unitPrice,
+            int quantity
+    ) {
         this.cart = Objects.requireNonNull(
                 cart,
                 "cart must not be null"
@@ -54,7 +79,38 @@ public class CartItem {
                 "productId must not be null"
         );
 
+        this.productSku = productSku;
+        this.productName = productName;
+        this.unitPrice = unitPrice;
+
         updateQuantity(quantity);
+    }
+
+    public void updateProductSnapshot(
+            String productSku,
+            String productName,
+            BigDecimal unitPrice
+    ) {
+        this.productSku = Objects.requireNonNull(
+                productSku,
+                "productSku must not be null"
+        );
+
+        this.productName = Objects.requireNonNull(
+                productName,
+                "productName must not be null"
+        );
+
+        this.unitPrice = Objects.requireNonNull(
+                unitPrice,
+                "unitPrice must not be null"
+        );
+
+        if (unitPrice.signum() < 0) {
+            throw new IllegalArgumentException(
+                    "Unit price cannot be negative"
+            );
+        }
     }
 
     public void updateQuantity(int quantity) {
@@ -105,6 +161,18 @@ public class CartItem {
 
     public UUID getProductId() {
         return productId;
+    }
+
+    public String getProductSku() {
+        return productSku;
+    }
+
+    public String getProductName() {
+        return productName;
+    }
+
+    public BigDecimal getUnitPrice() {
+        return unitPrice;
     }
 
     public int getQuantity() {
