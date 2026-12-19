@@ -11,6 +11,8 @@ public record CartItemResponse(
         String productName,
         BigDecimal unitPrice,
         int quantity,
+        Long lastKnownQuantityAvailable,
+        Instant inventoryCheckedAt,
         Instant createdAt,
         Instant updatedAt
 ) {

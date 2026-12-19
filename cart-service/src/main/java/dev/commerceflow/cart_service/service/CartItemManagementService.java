@@ -2,6 +2,7 @@ package dev.commerceflow.cart_service.service;
 
 import dev.commerceflow.cart_service.client.CatalogProductClient;
 import dev.commerceflow.cart_service.client.CatalogProductResponse;
+import dev.commerceflow.cart_service.client.InventoryAvailabilityClient;
 import dev.commerceflow.cart_service.dto.AddCartItemRequest;
 import dev.commerceflow.cart_service.dto.CartResponse;
 import dev.commerceflow.cart_service.dto.UpdateCartItemRequest;
@@ -11,6 +12,7 @@ import dev.commerceflow.cart_service.enums.CartStatus;
 import dev.commerceflow.cart_service.exception.ActiveCartNotFoundException;
 import dev.commerceflow.cart_service.exception.CartItemNotFoundException;
 import dev.commerceflow.cart_service.exception.CartQuantityLimitExceededException;
+import dev.commerceflow.cart_service.exception.InsufficientCartStockException;
 import dev.commerceflow.cart_service.mapper.CartResponseMapper;
 import dev.commerceflow.cart_service.repository.CartItemRepository;
 import dev.commerceflow.cart_service.repository.CartRepository;
@@ -18,6 +20,7 @@ import dev.commerceflow.cart_service.repository.CartRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
@@ -28,34 +31,43 @@ public class CartItemManagementService {
     private final CartItemRepository cartItemRepository;
     private final CartResponseMapper cartResponseMapper;
     private final CatalogProductClient catalogProductClient;
+    private final InventoryAvailabilityClient inventoryAvailabilityClient;
 
     public CartItemManagementService(
             CartRepository cartRepository,
             CartItemRepository cartItemRepository,
             CartResponseMapper cartResponseMapper,
-            CatalogProductClient catalogProductClient
+            CatalogProductClient catalogProductClient,
+            InventoryAvailabilityClient inventoryAvailabilityClient
     ) {
         this.cartRepository = cartRepository;
         this.cartItemRepository = cartItemRepository;
         this.cartResponseMapper = cartResponseMapper;
         this.catalogProductClient = catalogProductClient;
+        this.inventoryAvailabilityClient = inventoryAvailabilityClient;
     }
 
     @Transactional
     public CartResponse addItem(
             UUID userId,
-            AddCartItemRequest request
+            AddCartItemRequest request,
+            String accessToken
     ) {
-        // Preserva o comportamento de 404 quando o usuário não possui
-        // carrinho ativo, sem chamar o Catalog desnecessariamente.
         cartRepository.findByUserIdAndStatus(
                 userId,
                 CartStatus.ACTIVE
         ).orElseThrow(ActiveCartNotFoundException::new);
 
-        // Consulta os dados atuais do produto antes de persistir o item.
+        // Consulta os dados atuais do produto no Catalog.
         CatalogProductResponse product =
                 catalogProductClient.getProduct(request.productId());
+
+        // Consulta o estoque disponível no Inventory.
+        long quantityAvailable =
+                inventoryAvailabilityClient.getAvailableQuantity(
+                        product.id(),
+                        accessToken
+                );
 
         Cart cart = findActiveCartForUpdate(userId);
 
@@ -65,6 +77,22 @@ public class CartItemManagementService {
                         product.id()
                 )
                 .orElse(null);
+
+        long resultingQuantity = request.quantity();
+
+        if (item != null) {
+            resultingQuantity += item.getQuantity();
+        }
+
+        if (resultingQuantity > Integer.MAX_VALUE) {
+            throw new CartQuantityLimitExceededException();
+        }
+
+        validateAvailableStock(
+                product.id(),
+                resultingQuantity,
+                quantityAvailable
+        );
 
         if (item == null) {
 
@@ -79,10 +107,6 @@ public class CartItemManagementService {
 
         } else {
 
-            if (request.quantity() > Integer.MAX_VALUE - item.getQuantity()) {
-                throw new CartQuantityLimitExceededException();
-            }
-
             item.updateProductSnapshot(
                     product.sku(),
                     product.name(),
@@ -91,6 +115,11 @@ public class CartItemManagementService {
 
             item.increaseQuantity(request.quantity());
         }
+
+        item.updateInventoryAvailability(
+                quantityAvailable,
+                Instant.now()
+        );
 
         cartItemRepository.saveAndFlush(item);
 
@@ -101,13 +130,42 @@ public class CartItemManagementService {
     public CartResponse updateItemQuantity(
             UUID userId,
             UUID productId,
-            UpdateCartItemRequest request
+            UpdateCartItemRequest request,
+            String accessToken
     ) {
+        Cart existingCart = cartRepository.findByUserIdAndStatus(
+                userId,
+                CartStatus.ACTIVE
+        ).orElseThrow(ActiveCartNotFoundException::new);
+
+        // Evita consultar o Inventory para um item inexistente.
+        cartItemRepository.findByCart_IdAndProductId(
+                existingCart.getId(),
+                productId
+        ).orElseThrow(CartItemNotFoundException::new);
+
+        long quantityAvailable =
+                inventoryAvailabilityClient.getAvailableQuantity(
+                        productId,
+                        accessToken
+                );
+
         Cart cart = findActiveCartForUpdate(userId);
 
         CartItem item = findCartItem(cart.getId(), productId);
 
+        validateAvailableStock(
+                productId,
+                request.quantity(),
+                quantityAvailable
+        );
+
         item.updateQuantity(request.quantity());
+
+        item.updateInventoryAvailability(
+                quantityAvailable,
+                Instant.now()
+        );
 
         cartItemRepository.saveAndFlush(item);
 
@@ -142,6 +200,20 @@ public class CartItemManagementService {
         cartItemRepository.flush();
 
         return cartResponseMapper.toResponse(cart);
+    }
+
+    private void validateAvailableStock(
+            UUID productId,
+            long requestedQuantity,
+            long quantityAvailable
+    ) {
+        if (requestedQuantity > quantityAvailable) {
+            throw new InsufficientCartStockException(
+                    productId,
+                    requestedQuantity,
+                    quantityAvailable
+            );
+        }
     }
 
     private Cart findActiveCartForUpdate(UUID userId) {

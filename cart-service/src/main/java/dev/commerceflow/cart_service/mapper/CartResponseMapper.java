@@ -49,6 +49,8 @@ public class CartResponseMapper {
                 item.getProductName(),
                 item.getUnitPrice(),
                 item.getQuantity(),
+                item.getLastKnownQuantityAvailable(),
+                item.getInventoryCheckedAt(),
                 item.getCreatedAt(),
                 item.getUpdatedAt()
         );

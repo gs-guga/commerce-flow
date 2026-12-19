@@ -2,6 +2,7 @@ package dev.commerceflow.cart_service;
 
 import dev.commerceflow.cart_service.client.CatalogProductClient;
 import dev.commerceflow.cart_service.client.CatalogProductResponse;
+import dev.commerceflow.cart_service.client.InventoryAvailabilityClient;
 import dev.commerceflow.cart_service.entity.Cart;
 import dev.commerceflow.cart_service.entity.CartItem;
 import dev.commerceflow.cart_service.enums.CartStatus;
@@ -28,7 +29,7 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.when;
 
@@ -54,6 +55,9 @@ class CartItemManagementIntegrationTests {
     private CartItemRepository cartItemRepository;
 
     @MockitoBean
+    private InventoryAvailabilityClient inventoryAvailabilityClient;
+
+    @MockitoBean
     private CatalogProductClient catalogProductClient;
 
     @BeforeEach
@@ -73,6 +77,12 @@ class CartItemManagementIntegrationTests {
                             true
                     );
                 });
+        lenient()
+                .when(inventoryAvailabilityClient.getAvailableQuantity(
+                        any(UUID.class),
+                        anyString()
+                ))
+                .thenReturn(100L);
     }
 
     @Test
@@ -98,7 +108,9 @@ class CartItemManagementIntegrationTests {
                 .andExpect(jsonPath("$.items[0].productName")
                         .value("Produto de Teste"))
                 .andExpect(jsonPath("$.items[0].unitPrice").value(29.90))
-                .andExpect(jsonPath("$.items[0].quantity").value(2));
+                .andExpect(jsonPath("$.items[0].quantity").value(2))
+                .andExpect(jsonPath("$.items[0].lastKnownQuantityAvailable").value(100))
+                .andExpect(jsonPath("$.items[0].inventoryCheckedAt").isNotEmpty());
 
         CartItem savedItem = cartItemRepository
                 .findByCart_IdAndProductId(cart.getId(), productId)
@@ -502,6 +514,107 @@ class CartItemManagementIntegrationTests {
 
         mockMvc.perform(delete("/api/cart/active/items"))
                 .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void shouldRejectAddingQuantityAboveAvailableStock()
+            throws Exception {
+
+        UUID userId = UUID.randomUUID();
+        UUID productId = UUID.randomUUID();
+
+        Cart cart = createActiveCart(userId);
+
+        when(inventoryAvailabilityClient.getAvailableQuantity(
+                eq(productId),
+                anyString()
+        )).thenReturn(2L);
+
+        mockMvc.perform(post("/api/cart/active/items")
+                        .with(authenticatedAs(userId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(addItemRequest(productId, 3)))
+                .andExpect(status().isConflict());
+
+        assertTrue(
+                cartItemRepository
+                        .findAllByCart_IdOrderByCreatedAtAsc(cart.getId())
+                        .isEmpty()
+        );
+    }
+
+    @Test
+    void shouldRejectAddingWhenCombinedQuantityExceedsAvailableStock()
+            throws Exception {
+
+        UUID userId = UUID.randomUUID();
+        UUID productId = UUID.randomUUID();
+
+        Cart cart = createActiveCart(userId);
+
+        // Primeira inclusão: 2 unidades.
+        mockMvc.perform(post("/api/cart/active/items")
+                        .with(authenticatedAs(userId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(addItemRequest(productId, 2)))
+                .andExpect(status().isOk());
+
+        // Agora o Inventory informa somente 3 unidades disponíveis.
+        when(inventoryAvailabilityClient.getAvailableQuantity(
+                eq(productId),
+                anyString()
+        )).thenReturn(3L);
+
+        // 2 existentes + 2 novas = 4. A operação deve ser rejeitada.
+        mockMvc.perform(post("/api/cart/active/items")
+                        .with(authenticatedAs(userId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(addItemRequest(productId, 2)))
+                .andExpect(status().isConflict());
+
+        CartItem persistedItem = cartItemRepository
+                .findByCart_IdAndProductId(cart.getId(), productId)
+                .orElseThrow();
+
+        assertEquals(2, persistedItem.getQuantity());
+    }
+
+    @Test
+    void shouldRejectUpdatingQuantityAboveAvailableStock()
+            throws Exception {
+
+        UUID userId = UUID.randomUUID();
+        UUID productId = UUID.randomUUID();
+
+        Cart cart = createActiveCart(userId);
+
+        cartItemRepository.saveAndFlush(
+                new CartItem(cart, productId, 2)
+        );
+
+        when(inventoryAvailabilityClient.getAvailableQuantity(
+                eq(productId),
+                anyString()
+        )).thenReturn(3L);
+
+        mockMvc.perform(put(
+                        "/api/cart/active/items/{productId}",
+                        productId
+                )
+                        .with(authenticatedAs(userId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                            {
+                                "quantity": 4
+                            }
+                            """))
+                .andExpect(status().isConflict());
+
+        CartItem persistedItem = cartItemRepository
+                .findByCart_IdAndProductId(cart.getId(), productId)
+                .orElseThrow();
+
+        assertEquals(2, persistedItem.getQuantity());
     }
 
     private Cart createActiveCart(UUID userId) {

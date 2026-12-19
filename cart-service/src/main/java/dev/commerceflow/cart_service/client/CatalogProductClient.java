@@ -2,6 +2,7 @@ package dev.commerceflow.cart_service.client;
 
 import dev.commerceflow.cart_service.exception.CatalogProductNotFoundException;
 
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.ResourceAccessException;
@@ -17,8 +18,10 @@ public class CatalogProductClient {
 
     private final RestClient restClient;
 
-    public CatalogProductClient(RestClient catalogRestClient) {
-        this.restClient = catalogRestClient;
+    public CatalogProductClient(
+            @Qualifier("catalogRestClient") RestClient restClient
+    ) {
+        this.restClient = restClient;
     }
 
     public CatalogProductResponse getProduct(UUID productId) {

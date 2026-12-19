@@ -91,7 +91,11 @@ public class CartController {
         UUID userId = getAuthenticatedUserId(jwt);
 
         return ResponseEntity.ok(
-                cartItemManagementService.addItem(userId, request)
+                cartItemManagementService.addItem(
+                        userId,
+                        request,
+                        jwt.getTokenValue()
+                )
         );
     }
 
@@ -107,7 +111,8 @@ public class CartController {
                 cartItemManagementService.updateItemQuantity(
                         userId,
                         productId,
-                        request
+                        request,
+                        jwt.getTokenValue()
                 )
         );
     }

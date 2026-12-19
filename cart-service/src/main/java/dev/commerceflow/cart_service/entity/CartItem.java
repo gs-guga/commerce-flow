@@ -44,6 +44,12 @@ public class CartItem {
     @Column(name = "quantity", nullable = false)
     private int quantity;
 
+    @Column(name = "last_known_quantity_available")
+    private Long lastKnownQuantityAvailable;
+
+    @Column(name = "inventory_checked_at")
+    private Instant inventoryCheckedAt;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -53,10 +59,6 @@ public class CartItem {
     protected CartItem() {
     }
 
-    /*
-     * Constructor mantido para criação de registros de teste
-     * e compatibilidade com dados sem snapshot.
-     */
     public CartItem(Cart cart, UUID productId, int quantity) {
         this(cart, productId, null, null, null, quantity);
     }
@@ -111,6 +113,23 @@ public class CartItem {
                     "Unit price cannot be negative"
             );
         }
+    }
+
+    public void updateInventoryAvailability(
+            long quantityAvailable,
+            Instant checkedAt
+    ) {
+        if (quantityAvailable < 0) {
+            throw new IllegalArgumentException(
+                    "Available quantity cannot be negative"
+            );
+        }
+
+        this.lastKnownQuantityAvailable = quantityAvailable;
+        this.inventoryCheckedAt = Objects.requireNonNull(
+                checkedAt,
+                "checkedAt must not be null"
+        );
     }
 
     public void updateQuantity(int quantity) {
@@ -177,6 +196,14 @@ public class CartItem {
 
     public int getQuantity() {
         return quantity;
+    }
+
+    public Long getLastKnownQuantityAvailable() {
+        return lastKnownQuantityAvailable;
+    }
+
+    public Instant getInventoryCheckedAt() {
+        return inventoryCheckedAt;
     }
 
     public Instant getCreatedAt() {
