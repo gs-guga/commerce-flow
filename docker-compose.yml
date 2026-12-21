@@ -1,4 +1,3 @@
-
 services:
   postgres:
     image: postgres:17
@@ -40,7 +39,7 @@ services:
     volumes:
       - identity_data:/var/lib/postgresql/data
     healthcheck:
-      test: [ "CMD-SHELL", "pg_isready -U identity_user -d commerce_identity" ]
+      test: ["CMD-SHELL", "pg_isready -U identity_user -d commerce_identity"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -70,7 +69,7 @@ services:
     volumes:
       - inventory_data:/var/lib/postgresql/data
     healthcheck:
-      test: [ "CMD-SHELL", "pg_isready -U inventory_user -d commerce_inventory" ]
+      test: ["CMD-SHELL", "pg_isready -U inventory_user -d commerce_inventory"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -89,7 +88,7 @@ services:
     ports:
       - "8083:8083"
     healthcheck:
-      test: [ "CMD-SHELL", "curl --fail --silent http://localhost:8083/actuator/health/readiness || exit 1" ]
+      test: ["CMD-SHELL", "curl --fail --silent http://localhost:8083/actuator/health/readiness || exit 1"]
       interval: 30s
       timeout: 5s
       retries: 3
@@ -99,6 +98,7 @@ services:
         condition: service_healthy
       catalog-service:
         condition: service_started
+
   cart-postgres:
     image: postgres:17
     container_name: commerce-cart-db
@@ -109,10 +109,39 @@ services:
     volumes:
       - cart_data:/var/lib/postgresql/data
     healthcheck:
-      test: [ "CMD-SHELL", "pg_isready -U cart_user -d commerce_cart" ]
+      test: ["CMD-SHELL", "pg_isready -U cart_user -d commerce_cart"]
       interval: 5s
       timeout: 5s
       retries: 10
+
+  cart-service:
+    build:
+      context: ./cart-service
+      dockerfile: Dockerfile
+    container_name: commerce-cart-service
+    env_file:
+      - ./cart-service/.env
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      SERVER_PORT: 8084
+      SPRING_DATASOURCE_URL: jdbc:postgresql://cart-postgres:5432/commerce_cart
+      CATALOG_SERVICE_BASE_URL: http://catalog-service:8081
+      INVENTORY_SERVICE_BASE_URL: http://inventory-service:8083
+    ports:
+      - "8084:8084"
+    healthcheck:
+      test: ["CMD-SHELL", "curl --fail --silent http://localhost:8084/actuator/health/readiness || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 45s
+    depends_on:
+      cart-postgres:
+        condition: service_healthy
+      catalog-service:
+        condition: service_started
+      inventory-service:
+        condition: service_started
 
 volumes:
   catalog_data:
