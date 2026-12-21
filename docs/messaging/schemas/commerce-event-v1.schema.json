@@ -1,0 +1,432 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "CommerceFlow Domain Events v1",
+  "description": "Machine-readable contracts for CommerceFlow domain events.",
+  "oneOf": [
+    { "$ref": "#/$defs/orderCreated" },
+    { "$ref": "#/$defs/orderConfirmed" },
+    { "$ref": "#/$defs/orderCancelled" },
+    { "$ref": "#/$defs/inventoryReserved" },
+    { "$ref": "#/$defs/inventoryReleased" },
+    { "$ref": "#/$defs/inventoryReservationExpired" },
+    { "$ref": "#/$defs/paymentApproved" },
+    { "$ref": "#/$defs/paymentRejected" }
+  ],
+  "$defs": {
+    "baseEnvelope": {
+      "type": "object",
+      "required": [
+        "eventId",
+        "eventType",
+        "eventVersion",
+        "occurredAt",
+        "producer",
+        "aggregateType",
+        "aggregateId",
+        "aggregateVersion",
+        "correlationId",
+        "causationId",
+        "payload"
+      ],
+      "properties": {
+        "eventId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "eventType": {
+          "type": "string"
+        },
+        "eventVersion": {
+          "type": "integer",
+          "const": 1
+        },
+        "occurredAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "producer": {
+          "type": "string"
+        },
+        "aggregateType": {
+          "type": "string"
+        },
+        "aggregateId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "aggregateVersion": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "correlationId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "causationId": {
+          "type": ["string", "null"],
+          "format": "uuid"
+        },
+        "payload": {
+          "type": "object"
+        }
+      }
+    },
+
+    "orderCreatedPayload": {
+      "type": "object",
+      "required": ["orderId", "userId"],
+      "properties": {
+        "orderId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "userId": {
+          "type": "string",
+          "format": "uuid"
+        }
+      }
+    },
+
+    "orderConfirmedPayload": {
+      "type": "object",
+      "required": ["orderId", "userId"],
+      "properties": {
+        "orderId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "userId": {
+          "type": "string",
+          "format": "uuid"
+        }
+      }
+    },
+
+    "orderCancelledPayload": {
+      "type": "object",
+      "required": ["orderId", "userId", "reasonCode"],
+      "properties": {
+        "orderId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "userId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "reasonCode": {
+          "type": "string",
+          "enum": [
+            "CUSTOMER_REQUESTED",
+            "INVENTORY_UNAVAILABLE",
+            "PAYMENT_REJECTED",
+            "RESERVATION_EXPIRED",
+            "ADMIN_CANCELLED"
+          ]
+        }
+      }
+    },
+
+    "inventoryReservedPayload": {
+      "type": "object",
+      "required": [
+        "reservationId",
+        "orderId",
+        "productId",
+        "quantity",
+        "status",
+        "expiresAt"
+      ],
+      "properties": {
+        "reservationId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "orderId": {
+          "type": ["string", "null"],
+          "format": "uuid"
+        },
+        "productId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "quantity": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "status": {
+          "const": "ACTIVE"
+        },
+        "expiresAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+
+    "inventoryReleasedPayload": {
+      "type": "object",
+      "required": [
+        "reservationId",
+        "orderId",
+        "productId",
+        "quantity",
+        "status",
+        "releasedAt"
+      ],
+      "properties": {
+        "reservationId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "orderId": {
+          "type": ["string", "null"],
+          "format": "uuid"
+        },
+        "productId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "quantity": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "status": {
+          "const": "RELEASED"
+        },
+        "releasedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+
+    "inventoryReservationExpiredPayload": {
+      "type": "object",
+      "required": [
+        "reservationId",
+        "orderId",
+        "productId",
+        "quantity",
+        "status",
+        "expiresAt"
+      ],
+      "properties": {
+        "reservationId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "orderId": {
+          "type": ["string", "null"],
+          "format": "uuid"
+        },
+        "productId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "quantity": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "status": {
+          "const": "EXPIRED"
+        },
+        "expiresAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+
+    "paymentApprovedPayload": {
+      "type": "object",
+      "required": [
+        "paymentId",
+        "orderId",
+        "amount",
+        "currency",
+        "status"
+      ],
+      "properties": {
+        "paymentId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "orderId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "amount": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]+)?$"
+        },
+        "currency": {
+          "type": "string",
+          "pattern": "^[A-Z]{3}$"
+        },
+        "status": {
+          "const": "APPROVED"
+        }
+      }
+    },
+
+    "paymentRejectedPayload": {
+      "type": "object",
+      "required": [
+        "paymentId",
+        "orderId",
+        "amount",
+        "currency",
+        "status",
+        "failureCode"
+      ],
+      "properties": {
+        "paymentId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "orderId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "amount": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]+)?$"
+        },
+        "currency": {
+          "type": "string",
+          "pattern": "^[A-Z]{3}$"
+        },
+        "status": {
+          "const": "REJECTED"
+        },
+        "failureCode": {
+          "type": "string",
+          "pattern": "^[A-Z0-9_]{2,64}$"
+        }
+      }
+    },
+
+    "orderCreated": {
+      "allOf": [
+        { "$ref": "#/$defs/baseEnvelope" },
+        {
+          "type": "object",
+          "properties": {
+            "eventType": { "const": "order.created" },
+            "producer": { "const": "order-service" },
+            "aggregateType": { "const": "Order" },
+            "payload": { "$ref": "#/$defs/orderCreatedPayload" }
+          }
+        }
+      ]
+    },
+
+    "orderConfirmed": {
+      "allOf": [
+        { "$ref": "#/$defs/baseEnvelope" },
+        {
+          "type": "object",
+          "properties": {
+            "eventType": { "const": "order.confirmed" },
+            "producer": { "const": "order-service" },
+            "aggregateType": { "const": "Order" },
+            "payload": { "$ref": "#/$defs/orderConfirmedPayload" }
+          }
+        }
+      ]
+    },
+
+    "orderCancelled": {
+      "allOf": [
+        { "$ref": "#/$defs/baseEnvelope" },
+        {
+          "type": "object",
+          "properties": {
+            "eventType": { "const": "order.cancelled" },
+            "producer": { "const": "order-service" },
+            "aggregateType": { "const": "Order" },
+            "payload": { "$ref": "#/$defs/orderCancelledPayload" }
+          }
+        }
+      ]
+    },
+
+    "inventoryReserved": {
+      "allOf": [
+        { "$ref": "#/$defs/baseEnvelope" },
+        {
+          "type": "object",
+          "properties": {
+            "eventType": { "const": "inventory.reserved" },
+            "producer": { "const": "inventory-service" },
+            "aggregateType": { "const": "InventoryReservation" },
+            "payload": { "$ref": "#/$defs/inventoryReservedPayload" }
+          }
+        }
+      ]
+    },
+
+    "inventoryReleased": {
+      "allOf": [
+        { "$ref": "#/$defs/baseEnvelope" },
+        {
+          "type": "object",
+          "properties": {
+            "eventType": { "const": "inventory.released" },
+            "producer": { "const": "inventory-service" },
+            "aggregateType": { "const": "InventoryReservation" },
+            "payload": { "$ref": "#/$defs/inventoryReleasedPayload" }
+          }
+        }
+      ]
+    },
+
+    "inventoryReservationExpired": {
+      "allOf": [
+        { "$ref": "#/$defs/baseEnvelope" },
+        {
+          "type": "object",
+          "properties": {
+            "eventType": { "const": "inventory.reservation.expired" },
+            "producer": { "const": "inventory-service" },
+            "aggregateType": { "const": "InventoryReservation" },
+            "payload": {
+              "$ref": "#/$defs/inventoryReservationExpiredPayload"
+            }
+          }
+        }
+      ]
+    },
+
+    "paymentApproved": {
+      "allOf": [
+        { "$ref": "#/$defs/baseEnvelope" },
+        {
+          "type": "object",
+          "properties": {
+            "eventType": { "const": "payment.approved" },
+            "producer": { "const": "payment-service" },
+            "aggregateType": { "const": "Payment" },
+            "payload": { "$ref": "#/$defs/paymentApprovedPayload" }
+          }
+        }
+      ]
+    },
+
+    "paymentRejected": {
+      "allOf": [
+        { "$ref": "#/$defs/baseEnvelope" },
+        {
+          "type": "object",
+          "properties": {
+            "eventType": { "const": "payment.rejected" },
+            "producer": { "const": "payment-service" },
+            "aggregateType": { "const": "Payment" },
+            "payload": { "$ref": "#/$defs/paymentRejectedPayload" }
+          }
+        }
+      ]
+    }
+  }
+}
