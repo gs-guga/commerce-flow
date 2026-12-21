@@ -1,12 +1,10 @@
 package dev.commerceflow.cart_service.exception;
 
 import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.util.UUID;
 
-public class InsufficientCartStockException
-        extends ResponseStatusException {
+public class InsufficientCartStockException extends CartDomainException {
 
     public InsufficientCartStockException(
             UUID productId,
@@ -15,9 +13,8 @@ public class InsufficientCartStockException
     ) {
         super(
                 HttpStatus.CONFLICT,
-                "Insufficient stock for product " + productId
-                        + ". Requested quantity: " + requestedQuantity
-                        + ". Available quantity: " + availableQuantity + "."
+                "INSUFFICIENT_CART_STOCK",
+                "The requested quantity exceeds the available stock."
         );
     }
 }

@@ -1,13 +1,15 @@
 package dev.commerceflow.cart_service.exception;
 
 import org.springframework.http.HttpStatus;
-import org.springframework.web.bind.annotation.ResponseStatus;
 
-@ResponseStatus(HttpStatus.CONFLICT)
 public class EmptyCartCannotBeCompletedException
-        extends RuntimeException {
+        extends CartDomainException {
 
     public EmptyCartCannotBeCompletedException() {
-        super("An empty cart cannot be completed");
+        super(
+                HttpStatus.CONFLICT,
+                "EMPTY_CART_CANNOT_BE_COMPLETED",
+                "An empty cart cannot be completed."
+        );
     }
 }
