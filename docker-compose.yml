@@ -143,8 +143,28 @@ services:
       inventory-service:
         condition: service_started
 
+  rabbitmq:
+    image: rabbitmq:4.4.2-management
+    container_name: commerce-rabbitmq
+    hostname: commerce-rabbitmq
+    restart: unless-stopped
+    env_file:
+      - ./infrastructure/rabbitmq/.env
+    ports:
+      - "${AMQP_HOST_PORT:-5672}:5672"
+      - "${MANAGEMENT_HOST_PORT:-15672}:15672"
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_running"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
 volumes:
   catalog_data:
   identity_data:
   inventory_data:
   cart_data:
+  rabbitmq_data:
