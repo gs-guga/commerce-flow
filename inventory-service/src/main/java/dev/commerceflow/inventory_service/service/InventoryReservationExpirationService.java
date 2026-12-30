@@ -3,11 +3,12 @@ package dev.commerceflow.inventory_service.service;
 import dev.commerceflow.inventory_service.entity.InventoryItem;
 import dev.commerceflow.inventory_service.entity.InventoryReservation;
 import dev.commerceflow.inventory_service.enums.InventoryReservationStatus;
-import dev.commerceflow.inventory_service.exception.InsufficientInventoryException;
 import dev.commerceflow.inventory_service.exception.InventoryItemNotFoundException;
 import dev.commerceflow.inventory_service.exception.InvalidReservationException;
+import dev.commerceflow.inventory_service.messaging.InventoryDomainEventRecorder;
 import dev.commerceflow.inventory_service.repository.InventoryItemRepository;
 import dev.commerceflow.inventory_service.repository.InventoryReservationRepository;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -24,15 +25,33 @@ public class InventoryReservationExpirationService {
 
     private final InventoryItemRepository inventoryItemRepository;
 
+    private final InventoryDomainEventRecorder domainEventRecorder;
+
     @Value("${inventory.reservations.expiration.batch-size:100}")
     private int batchSize = 100;
+
+    @Autowired
+    public InventoryReservationExpirationService(
+            InventoryReservationRepository reservationRepository,
+            InventoryItemRepository inventoryItemRepository,
+            InventoryDomainEventRecorder domainEventRecorder
+    ) {
+        this.reservationRepository = reservationRepository;
+        this.inventoryItemRepository = inventoryItemRepository;
+        this.domainEventRecorder = domainEventRecorder != null
+                ? domainEventRecorder
+                : InventoryDomainEventRecorder.noOp();
+    }
 
     public InventoryReservationExpirationService(
             InventoryReservationRepository reservationRepository,
             InventoryItemRepository inventoryItemRepository
     ) {
-        this.reservationRepository = reservationRepository;
-        this.inventoryItemRepository = inventoryItemRepository;
+        this(
+                reservationRepository,
+                inventoryItemRepository,
+                InventoryDomainEventRecorder.noOp()
+        );
     }
 
     @Transactional(readOnly = true)
@@ -61,8 +80,8 @@ public class InventoryReservationExpirationService {
         }
 
         /*
-         * O bloqueio pessimista garante que uma liberação manual
-         * e uma expiração automática não alterem a reserva juntas.
+         * O bloqueio pessimista impede que liberação manual e
+         * expiração automática alterem a mesma reserva simultaneamente.
          */
         if (!reservation.expire(now)) {
             return false;
@@ -70,7 +89,7 @@ public class InventoryReservationExpirationService {
 
         /*
          * A reserva é bloqueada primeiro e o estoque depois.
-         * A liberação manual segue a mesma ordem.
+         * A liberação manual utiliza a mesma ordem.
          */
         InventoryItem inventoryItem =
                 inventoryItemRepository.findByProductIdForUpdate(
@@ -88,7 +107,6 @@ public class InventoryReservationExpirationService {
             throw new InvalidReservationException();
         }
 
-
         long newReservedQuantity =
                 quantityReserved - reservationQuantity;
 
@@ -101,13 +119,15 @@ public class InventoryReservationExpirationService {
                 newReservedQuantity
         );
 
-        /*
-         * As duas alterações participam da mesma transação.
-         * Se qualquer uma falhar, ambas são revertidas.
-         */
         inventoryItemRepository.saveAndFlush(inventoryItem);
 
-        reservationRepository.saveAndFlush(reservation);
+        InventoryReservation savedReservation =
+                reservationRepository.saveAndFlush(reservation);
+
+        /*
+         * O evento será publicado somente depois do commit.
+         */
+        domainEventRecorder.reservationExpired(savedReservation);
 
         return true;
     }

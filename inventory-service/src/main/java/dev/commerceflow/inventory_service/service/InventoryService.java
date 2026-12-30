@@ -25,18 +25,39 @@ import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
 import java.time.Duration;
 import java.time.Instant;
+import dev.commerceflow.inventory_service.messaging.InventoryDomainEventRecorder;
+import org.springframework.beans.factory.annotation.Autowired;
 
 @Service
 public class InventoryService {
 
+    private final InventoryDomainEventRecorder domainEventRecorder;
     private final InventoryItemRepository inventoryItemRepository;
     private final InventoryMovementRepository inventoryMovementRepository;
     private final InventoryReservationRepository inventoryReservationRepository;
     private final CatalogProductClient catalogProductClient;
 
+
     @Value("${inventory.reservations.ttl:PT15M}")
     private Duration reservationTtl = Duration.ofMinutes(15);
 
+
+    @Autowired
+    public InventoryService(
+            InventoryItemRepository inventoryItemRepository,
+            InventoryMovementRepository inventoryMovementRepository,
+            InventoryReservationRepository inventoryReservationRepository,
+            CatalogProductClient catalogProductClient,
+            InventoryDomainEventRecorder domainEventRecorder
+    ) {
+        this.inventoryItemRepository = inventoryItemRepository;
+        this.inventoryMovementRepository = inventoryMovementRepository;
+        this.inventoryReservationRepository = inventoryReservationRepository;
+        this.catalogProductClient = catalogProductClient;
+        this.domainEventRecorder = domainEventRecorder != null
+                ? domainEventRecorder
+                : InventoryDomainEventRecorder.noOp();
+    }
 
     public InventoryService(
             InventoryItemRepository inventoryItemRepository,
@@ -44,10 +65,13 @@ public class InventoryService {
             InventoryReservationRepository inventoryReservationRepository,
             CatalogProductClient catalogProductClient
     ) {
-        this.inventoryItemRepository = inventoryItemRepository;
-        this.inventoryMovementRepository = inventoryMovementRepository;
-        this.inventoryReservationRepository = inventoryReservationRepository;
-        this.catalogProductClient = catalogProductClient;
+        this(
+                inventoryItemRepository,
+                inventoryMovementRepository,
+                inventoryReservationRepository,
+                catalogProductClient,
+                InventoryDomainEventRecorder.noOp()
+        );
     }
 
 
@@ -339,6 +363,8 @@ public class InventoryService {
         InventoryReservation savedReservation =
                 inventoryReservationRepository.saveAndFlush(reservation);
 
+        domainEventRecorder.reservationCreated(savedReservation);
+
         return toReservationResponse(savedReservation);
     }
 
@@ -352,7 +378,8 @@ public class InventoryService {
                 );
 
         /*
-         * Reservas RELEASED ou EXPIRED não alteram novamente o estoque.
+         * Reservas RELEASED ou EXPIRED não alteram novamente o estoque
+         * e não geram eventos duplicados.
          */
         if (!reservation.isActive()) {
             return toReservationResponse(reservation);
@@ -362,10 +389,12 @@ public class InventoryService {
                 findInventoryItemForUpdate(reservation.getProductId());
 
         /*
-         * Caso o prazo já tenha terminado, a liberação manual
-         * também registra EXPIRED em vez de RELEASED.
+         * Caso o prazo já tenha terminado, registra EXPIRED.
+         * Caso contrário, registra RELEASED.
          */
-        if (!reservation.expire(Instant.now())) {
+        boolean expired = reservation.expire(Instant.now());
+
+        if (!expired) {
             reservation.release();
         }
 
@@ -385,6 +414,12 @@ public class InventoryService {
 
         InventoryReservation savedReservation =
                 inventoryReservationRepository.saveAndFlush(reservation);
+
+        if (expired) {
+            domainEventRecorder.reservationExpired(savedReservation);
+        } else {
+            domainEventRecorder.reservationReleased(savedReservation);
+        }
 
         return toReservationResponse(savedReservation);
     }

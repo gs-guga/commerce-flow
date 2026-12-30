@@ -16,11 +16,15 @@ import java.lang.annotation.Target;
 @Retention(RetentionPolicy.RUNTIME)
 @Target(ElementType.TYPE)
 @SpringBootTest
-@Import(PostgresTestConfiguration.class)
+@Import({
+        PostgresTestConfiguration.class,
+        InventoryMessagingTestConfiguration.class
+})
 @TestPropertySource(properties = {
         "jwt.secret=dGVzdC1jb21tZXJjZWZsb3ctaW52ZW50b3J5LWp3dC1zZWNyZXQta2V5LTIwMjY=",
         "catalog-service.base-url=http://localhost:8081",
-        "inventory.reservations.expiration.fixed-delay-ms=3600000"
+        "inventory.reservations.expiration.fixed-delay-ms=3600000",
+        "spring.rabbitmq.dynamic=false"
 })
 public @interface InventoryIntegrationTest {
 }
