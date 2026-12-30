@@ -23,39 +23,48 @@ public class InventoryDomainEventConsumer {
             InventoryDomainEventConsumer.class
     );
 
-    private static final String CONSUMER_NAME = "inventory-event-audit";
+    private static final String CONSUMER_NAME =
+            "inventory-event-audit";
 
     private final InventoryDomainEventMessageValidator validator;
-    private final InventoryEventHandler eventHandler;
+
+    private final IdempotentInventoryEventProcessor eventProcessor;
+
     private final RetryTemplate retryTemplate;
+
     private final LoggingRejectAndDontRequeueRecoverer recoverer;
+
     private final MeterRegistry meterRegistry;
 
     public InventoryDomainEventConsumer(
             InventoryDomainEventMessageValidator validator,
-            InventoryEventHandler eventHandler,
+            IdempotentInventoryEventProcessor eventProcessor,
             RetryTemplate retryTemplate,
             LoggingRejectAndDontRequeueRecoverer recoverer,
             MeterRegistry meterRegistry
     ) {
         this.validator = validator;
-        this.eventHandler = eventHandler;
+        this.eventProcessor = eventProcessor;
         this.retryTemplate = retryTemplate;
         this.recoverer = recoverer;
         this.meterRegistry = meterRegistry;
     }
 
-    @RabbitListener(queues = "${commerce.messaging.consumer.inventory-queue}")
+    @RabbitListener(
+            queues = "${commerce.messaging.consumer.inventory-queue}"
+    )
     public void consume(Message message) {
 
         try {
-            retryTemplate.execute(() -> {
+
+            Boolean processed = retryTemplate.execute(() -> {
 
                 try {
-                    DomainEvent<JsonNode> event = validator.validate(message);
-                    eventHandler.handle(event);
 
-                    return null;
+                    DomainEvent<JsonNode> event =
+                            validator.validate(message);
+
+                    return eventProcessor.process(event);
 
                 } catch (RuntimeException exception) {
 
@@ -75,6 +84,24 @@ public class InventoryDomainEventConsumer {
                     throw exception;
                 }
             });
+
+            if (Boolean.FALSE.equals(processed)) {
+
+                meterRegistry.counter(
+                        "commerce.messaging.consumer.messages",
+                        "consumer", CONSUMER_NAME,
+                        "result", "duplicate"
+                ).increment();
+
+                log.info(
+                        "Duplicate Inventory event ignored. messageId={}, eventType={}, correlationId={}",
+                        message.getMessageProperties().getMessageId(),
+                        message.getMessageProperties().getType(),
+                        message.getMessageProperties().getCorrelationId()
+                );
+
+                return;
+            }
 
             meterRegistry.counter(
                     "commerce.messaging.consumer.messages",

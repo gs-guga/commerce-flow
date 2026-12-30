@@ -1,3 +1,4 @@
+
 package dev.commerceflow.inventory_service;
 
 import org.springframework.boot.test.context.SpringBootTest;
@@ -25,7 +26,9 @@ import java.lang.annotation.Target;
         "catalog-service.base-url=http://localhost:8081",
         "inventory.reservations.expiration.fixed-delay-ms=3600000",
         "spring.rabbitmq.dynamic=false",
-        "commerce.messaging.consumer.enabled=false"
+        "commerce.messaging.consumer.enabled=false",
+        "commerce.messaging.outbox.initial-delay-ms=3600000",
+        "commerce.messaging.outbox.poll-interval-ms=3600000"
 })
 public @interface InventoryIntegrationTest {
 }

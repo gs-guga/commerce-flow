@@ -1,25 +1,19 @@
 package dev.commerceflow.inventory_service;
 
 import dev.commerceflow.inventory_service.config.RabbitConsumerRetryConfiguration;
-
-import dev.commerceflow.inventory_service.messaging.InventoryDomainEventConsumer;
-import dev.commerceflow.inventory_service.messaging.InventoryDomainEventMessageValidator;
-import dev.commerceflow.inventory_service.messaging.InventoryEventHandler;
-import dev.commerceflow.inventory_service.messaging.LoggingRejectAndDontRequeueRecoverer;
-import dev.commerceflow.inventory_service.messaging.PermanentEventProcessingException;
+import dev.commerceflow.inventory_service.messaging.*;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
-import org.springframework.amqp.listener.ListenerExecutionFailedException;
-import tools.jackson.databind.node.ObjectNode;
-import tools.jackson.databind.json.JsonMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.amqp.AmqpRejectAndDontRequeueException;
 import org.springframework.amqp.core.Message;
 import org.springframework.amqp.core.MessageDeliveryMode;
 import org.springframework.amqp.core.MessageProperties;
-
+import org.springframework.amqp.listener.ListenerExecutionFailedException;
 import org.springframework.core.retry.RetryPolicy;
 import org.springframework.core.retry.RetryTemplate;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -29,15 +23,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
-import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.*;
 
 class InventoryDomainEventConsumerTests {
 
-    private InventoryEventHandler eventHandler;
+    private IdempotentInventoryEventProcessor eventProcessor;
     private SimpleMeterRegistry meterRegistry;
     private InventoryDomainEventConsumer consumer;
     private LoggingRejectAndDontRequeueRecoverer recoverer;
@@ -48,7 +38,7 @@ class InventoryDomainEventConsumerTests {
     @BeforeEach
     void setUp() {
 
-        eventHandler = mock(InventoryEventHandler.class);
+        eventProcessor = mock(IdempotentInventoryEventProcessor.class);
 
         meterRegistry = new SimpleMeterRegistry();
 
@@ -71,7 +61,7 @@ class InventoryDomainEventConsumerTests {
 
         consumer = new InventoryDomainEventConsumer(
                 validator,
-                eventHandler,
+                eventProcessor,
                 retryTemplate,
                 recoverer,
                 meterRegistry
@@ -87,15 +77,15 @@ class InventoryDomainEventConsumerTests {
                 2
         );
 
+        when(eventProcessor.process(any())).thenReturn(true);
+
         consumer.consume(message);
 
-        verify(eventHandler).handle(any());
+        verify(eventProcessor).process(any());
 
         assertEquals(
                 1.0,
-                meterRegistry.get(
-                                "commerce.messaging.consumer.messages"
-                        )
+                meterRegistry.get("commerce.messaging.consumer.messages")
                         .tag("consumer", "inventory-event-audit")
                         .tag("result", "success")
                         .counter()
@@ -112,21 +102,18 @@ class InventoryDomainEventConsumerTests {
                 2
         );
 
-        doThrow(new IllegalStateException("temporary handler failure"))
-                .when(eventHandler)
-                .handle(any());
+        when(eventProcessor.process(any()))
+                .thenThrow(new IllegalStateException("temporary handler failure"));
 
         assertRejectedWithoutRequeue(
                 () -> consumer.consume(message)
         );
 
-        verify(eventHandler, times(4)).handle(any());
+        verify(eventProcessor, times(4)).process(any());
 
         assertEquals(
                 4.0,
-                meterRegistry.get(
-                                "commerce.messaging.consumer.attempt.failures"
-                        )
+                meterRegistry.get("commerce.messaging.consumer.attempt.failures")
                         .tag("consumer", "inventory-event-audit")
                         .counter()
                         .count()
@@ -134,9 +121,7 @@ class InventoryDomainEventConsumerTests {
 
         assertEquals(
                 1.0,
-                meterRegistry.get(
-                                "commerce.messaging.consumer.dead-letter.rejected"
-                        )
+                meterRegistry.get("commerce.messaging.consumer.dead-letter.rejected")
                         .tag("consumer", "inventory-event-audit")
                         .counter()
                         .count()
@@ -156,13 +141,11 @@ class InventoryDomainEventConsumerTests {
                 () -> consumer.consume(message)
         );
 
-        verify(eventHandler, never()).handle(any());
+        verify(eventProcessor, never()).process(any());
 
         assertEquals(
                 1.0,
-                meterRegistry.get(
-                                "commerce.messaging.consumer.attempt.failures"
-                        )
+                meterRegistry.get("commerce.messaging.consumer.attempt.failures")
                         .tag("consumer", "inventory-event-audit")
                         .counter()
                         .count()
@@ -170,9 +153,7 @@ class InventoryDomainEventConsumerTests {
 
         assertEquals(
                 1.0,
-                meterRegistry.get(
-                                "commerce.messaging.consumer.dead-letter.rejected"
-                        )
+                meterRegistry.get("commerce.messaging.consumer.dead-letter.rejected")
                         .tag("consumer", "inventory-event-audit")
                         .counter()
                         .count()
