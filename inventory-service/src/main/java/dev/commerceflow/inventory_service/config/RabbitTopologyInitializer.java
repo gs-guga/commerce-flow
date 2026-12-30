@@ -3,11 +3,15 @@ package dev.commerceflow.inventory_service.config;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.amqp.core.AmqpAdmin;
-import org.springframework.amqp.core.TopicExchange;
+import org.springframework.amqp.core.Binding;
+import org.springframework.amqp.core.Exchange;
+import org.springframework.amqp.core.Queue;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
+
+import java.util.List;
 
 @Component
 @ConditionalOnProperty(
@@ -22,23 +26,33 @@ public class RabbitTopologyInitializer implements ApplicationRunner {
             LoggerFactory.getLogger(RabbitTopologyInitializer.class);
 
     private final AmqpAdmin amqpAdmin;
-    private final TopicExchange commerceEventsExchange;
+    private final List<Exchange> exchanges;
+    private final List<Queue> queues;
+    private final List<Binding> bindings;
 
     public RabbitTopologyInitializer(
             AmqpAdmin amqpAdmin,
-            TopicExchange commerceEventsExchange
+            List<Exchange> exchanges,
+            List<Queue> queues,
+            List<Binding> bindings
     ) {
         this.amqpAdmin = amqpAdmin;
-        this.commerceEventsExchange = commerceEventsExchange;
+        this.exchanges = exchanges;
+        this.queues = queues;
+        this.bindings = bindings;
     }
 
     @Override
     public void run(ApplicationArguments args) {
-        amqpAdmin.declareExchange(commerceEventsExchange);
+        exchanges.forEach(amqpAdmin::declareExchange);
+        queues.forEach(amqpAdmin::declareQueue);
+        bindings.forEach(amqpAdmin::declareBinding);
 
         log.info(
-                "RabbitMQ exchange '{}' declared successfully",
-                commerceEventsExchange.getName()
+                "RabbitMQ topology declared. exchanges={}, queues={}, bindings={}",
+                exchanges.size(),
+                queues.size(),
+                bindings.size()
         );
     }
 }
